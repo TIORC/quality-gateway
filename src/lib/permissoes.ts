@@ -65,8 +65,8 @@ const ROTAS_COLABORADOR: AppRoutePath[] = [...ROTAS_PUBLICAS, "/indicadores"];
 /** Diretoria: públicas + indicadores da própria unidade (somente leitura). */
 const ROTAS_DIRETORIA: AppRoutePath[] = [...ROTAS_PUBLICAS, "/indicadores"];
 
-/** Líder de setor: públicas + indicadores dos setores que lidera (escopo "setor"). */
-const ROTAS_LIDER_SETOR: AppRoutePath[] = [...ROTAS_PUBLICAS, "/indicadores"];
+/** Líder de setor: públicas + planos de ação e indicadores dos setores que lidera (escopo "setor"). */
+const ROTAS_LIDER_SETOR: AppRoutePath[] = [...ROTAS_PUBLICAS, "/planos-de-acao", "/indicadores"];
 
 /**
  * Rotas permitidas por nível (referência para o menu). A regra efetiva está em

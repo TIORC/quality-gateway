@@ -733,12 +733,17 @@ function Indicadores() {
     nomes.add("Fiscal Jaguaquara");
     nomes.add("Fiscal Maracás");
     // "Orientação ao Cliente" é tipo de tarefa, não setor: não entra na lista.
-    return [...nomes]
+    const liderados = new Set(setoresDoEscopo.split("|").filter(Boolean));
+    const lista = [...nomes]
       .filter((nome) => normalizarSetor(nome) !== "orientacao ao cliente")
       // Diretoria: só os setores da própria unidade.
       .filter((nome) => escopo !== "unidade" || setorEhDaUnidade(nome, unidadeDoEscopo))
+      // Líder de setor: só os setores que ele lidera.
+      .filter((nome) => escopo !== "setor" || liderados.has(normalizarSetor(nome)))
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [catalogo.setores, catalogo.colaboradores, setoresCelula, ativos, tarefas, escopo, unidadeDoEscopo]);
+    // Líder cujo setor não aparece no catálogo: usa o próprio setor da sessão.
+    return lista.length === 0 && escopo === "setor" && sessao?.setor ? [sessao.setor] : lista;
+  }, [catalogo.setores, catalogo.colaboradores, setoresCelula, ativos, tarefas, escopo, unidadeDoEscopo, setoresDoEscopo, sessao?.setor]);
 
   /** Setores do card de atendimentos: null = sem filtro; undefined = sem dado por setor (card oculto). */
   const setoresAtendimentos: string[] | null | undefined =
@@ -917,7 +922,13 @@ function Indicadores() {
   const tarefasFiltradas = useMemo(() => {
     if (escopo === "setor") {
       const setores = new Set(setoresDoEscopo.split("|").filter(Boolean));
-      return tarefasMes.filter((t) => setores.has(normalizarSetor(t.departamento)));
+      // Na aba Por Setor, o seletor (já no setor do líder) restringe as tarefas.
+      const setorAlvo = secao === "por-setor" && setorFiltro !== "todos" ? normalizarSetor(setorFiltro) : "";
+      return tarefasMes.filter(
+        (t) =>
+          setores.has(normalizarSetor(t.departamento)) &&
+          (!setorAlvo || normalizarSetor(t.departamento) === setorAlvo),
+      );
     }
     if (escopo === "proprio") {
       const eu = sessao?.nome ?? "";
@@ -1025,6 +1036,16 @@ function Indicadores() {
     setSecao((atual) => (atual === "por-colaborador" ? atual : "por-colaborador"));
     if (meuNomeNasTarefas) setColaboradorFiltro(meuNomeNasTarefas);
   }, [soProprio, meuNomeNasTarefas]);
+
+  // Líder de setor: os seletores já vêm no próprio setor (ou no primeiro que lidera).
+  useEffect(() => {
+    if (escopo !== "setor") return;
+    const proprio = setoresDoFiltro.find((s) => normalizarSetor(s) === normalizarSetor(sessao?.setor));
+    const padrao = proprio ?? setoresDoFiltro[0];
+    if (!padrao) return;
+    setSetorFiltro((atual) => (setoresDoFiltro.includes(atual) ? atual : padrao));
+    setSetorDoColaborador((atual) => (setoresDoFiltro.includes(atual) ? atual : padrao));
+  }, [escopo, setoresDoFiltro, sessao?.setor]);
 
   const setorDaSessao = normalizarSetor(sessao?.setor);
   const listaVisaoGeral =
@@ -1257,7 +1278,7 @@ function Indicadores() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todos os setores</SelectItem>
+                  {escopo === "setor" ? null : <SelectItem value="todos">Todos os setores</SelectItem>}
                   {setoresDoFiltro.map((setor) => (
                     <SelectItem key={setor} value={setor}>
                       {setor}
@@ -1296,7 +1317,7 @@ function Indicadores() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos os setores</SelectItem>
+                {escopo === "setor" ? null : <SelectItem value="todos">Todos os setores</SelectItem>}
                 {setoresDoFiltro.map((setor) => (
                   <SelectItem key={setor} value={setor}>
                     {setor}
