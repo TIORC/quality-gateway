@@ -447,8 +447,8 @@ interface SummaryCardProps {
  * "Fiscal Jaguaquara" (o Gestta separa por unidade); a igualdade também conta.
  */
 function setorDoCadastroCorresponde(setorCadastro: string | undefined, setorGestta: string): boolean {
-  const cadastro = normalizarSetor(setorCadastro);
-  const gestta = normalizarSetor(setorGestta);
+  const cadastro = normalizarSetor(setorCadastro ? unificarSetor(setorCadastro) : "");
+  const gestta = normalizarSetor(unificarSetor(setorGestta));
   return cadastro !== "" && (gestta === cadastro || gestta.startsWith(`${cadastro} `));
 }
 
@@ -728,12 +728,13 @@ function Indicadores() {
     }
     for (const indicador of ativos) if (indicador.setor) nomes.add(unificarSetor(indicador.setor));
     for (const t of tarefas) if (t.departamento) nomes.add(t.departamento);
-    // O Fiscal é dividido por unidade: sai o genérico e ficam Jaguaquara e Maracás.
-    nomes.delete("Fiscal");
+    // "Fiscal" e "Fiscal Maracás" são o mesmo setor (unificarSetor); Jaguaquara segue separado.
     nomes.add("Fiscal Jaguaquara");
     nomes.add("Fiscal Maracás");
     // "Orientação ao Cliente" é tipo de tarefa, não setor: não entra na lista.
-    const liderados = new Set(setoresDoEscopo.split("|").filter(Boolean));
+    const liderados = new Set(
+      setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))),
+    );
     const lista = [...nomes]
       .filter((nome) => normalizarSetor(nome) !== "orientacao ao cliente")
       // Diretoria: só os setores da própria unidade.
@@ -1040,14 +1041,16 @@ function Indicadores() {
   // Líder de setor: os seletores já vêm no próprio setor (ou no primeiro que lidera).
   useEffect(() => {
     if (escopo !== "setor") return;
-    const proprio = setoresDoFiltro.find((s) => normalizarSetor(s) === normalizarSetor(sessao?.setor));
+    const proprio = setoresDoFiltro.find(
+      (s) => normalizarSetor(s) === normalizarSetor(unificarSetor(sessao?.setor ?? "")),
+    );
     const padrao = proprio ?? setoresDoFiltro[0];
     if (!padrao) return;
     setSetorFiltro((atual) => (setoresDoFiltro.includes(atual) ? atual : padrao));
     setSetorDoColaborador((atual) => (setoresDoFiltro.includes(atual) ? atual : padrao));
   }, [escopo, setoresDoFiltro, sessao?.setor]);
 
-  const setorDaSessao = normalizarSetor(sessao?.setor);
+  const setorDaSessao = normalizarSetor(unificarSetor(sessao?.setor ?? ""));
   const listaVisaoGeral =
     setorFiltro === "todos" ? ativos : ativos.filter((i) => i.setor === setorFiltro);
   const listaMeuSetor = ativos.filter(

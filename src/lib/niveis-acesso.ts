@@ -109,6 +109,7 @@ export const NIVEL_SOMENTE_LIBERADOS = "Colaborador de outra unidade";
  */
 export const SETOR_PARA_PREFIXO: Record<string, string> = {
   fiscal: "FIS",
+  "fiscal maracas": "FIS",
   contabil: "CTB",
   contábil: "CTB",
   pessoal: "PES",

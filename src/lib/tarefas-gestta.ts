@@ -264,7 +264,7 @@ const SETORES_EQUIVALENTES: Record<string, string> = {
  * Vale para importações, para os dados já gravados e para os setores do cadastro.
  *  - TI: sempre "TI - Desenvolvimento";
  *  - Recepção: qualquer variação vira "Recepção";
- *  - Fiscal: só "Fiscal Jaguaquara" e "Fiscal Maracás" (variações de grafia são unificadas).
+ *  - Fiscal: "Fiscal" e "Fiscal Maracás" viram "Fiscal Maracás" (mesmo setor); "Fiscal Jaguaquara" segue separado.
  */
 export function unificarSetor(nome: string): string {
   const limpo = nome.replace(/\s+/g, " ").trim();
@@ -273,7 +273,7 @@ export function unificarSetor(nome: string): string {
   if (equivalente) return equivalente;
   if (chave.startsWith("recepcao")) return "Recepção";
   if (/^fiscal.*jaguaquara/.test(chave)) return "Fiscal Jaguaquara";
-  if (/^fiscal.*maracas/.test(chave)) return "Fiscal Maracás";
+  if (chave === "fiscal" || /^fiscal.*maracas/.test(chave)) return "Fiscal Maracás";
   return limpo;
 }
 
