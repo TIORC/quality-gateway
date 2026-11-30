@@ -419,41 +419,79 @@ export async function carregarTarefas(
   const resumo = await resumoBanco();
   if (!opcoes.completo) await tarefasDoCacheLocal();
 
-  // Incremental: só o que foi importado depois da última sincronização.
-  if (!opcoes.completo && cacheTarefas && ultimaSync) {
-    if (resumo.ultima === ultimaSync && resumo.total === cacheTarefas.length) return cacheTarefas;
-    const novas = await buscarFaixa(null, null, ultimaSync, () => {});
-    const mapa = new Map(cacheTarefas.map((t) => [t.id, t] as const));
-    for (const r of novas) mapa.set(r.id ?? "", linhaParaTarefa(r));
-    if (mapa.size === resumo.total) {
-      cacheTarefas = [...mapa.values()];
-      ultimaSync = resumo.ultima;
-      void gravarCacheLocal({ tarefas: cacheTarefas, ultima: ultimaSync });
-      return cacheTarefas;
-    }
-    // Alguma tarefa foi apagada por outra pessoa: recarrega tudo.
+  // Nada mudou desde a última carga: usa o cache. Qualquer mudança recarrega tudo em sequência.
+  // (A sincronização incremental por importado_em foi desativada: com muitas linhas novas
+  // estourava o tempo do banco.)
+  if (
+    !opcoes.completo &&
+    cacheTarefas &&
+    ultimaSync &&
+    resumo.ultima === ultimaSync &&
+    resumo.total === cacheTarefas.length
+  ) {
+    return cacheTarefas;
   }
 
-  // Carga completa: 4 faixas de Id em paralelo (carga moderada no banco).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: faixas } = await (clienteLivre() as any).rpc("tarefas_gestta_faixas", { partes: 4 });
-  const inicios: (string | null)[] = ((faixas ?? []) as { id_inicio: string }[]).map((f) => f.id_inicio);
-  if (!inicios.length) inicios.push(null);
-  inicios[0] = null;
+  // Carga completa em sequência, pelo Id: cada página é uma leitura barata pela chave primária.
+  // Antes eram 4 faixas em paralelo calculadas por tarefas_gestta_faixas (count + OFFSET sobre a
+  // tabela inteira), que estourava o tempo do banco e dava erro 500.
   let carregadas = 0;
   aoProgredir?.(0, resumo.total);
-  const partes = await Promise.all(
-    inicios.map((ini, i) =>
-      buscarFaixa(ini, inicios[i + 1] ?? null, null, (n) => {
-        carregadas += n;
-        aoProgredir?.(carregadas, resumo.total);
-      }),
-    ),
-  );
-  cacheTarefas = partes.flat().map(linhaParaTarefa);
+  const todas = await buscarFaixa(null, null, null, (n) => {
+    carregadas += n;
+    aoProgredir?.(carregadas, resumo.total);
+  });
+  cacheTarefas = todas.map(linhaParaTarefa);
   ultimaSync = resumo.ultima;
   void gravarCacheLocal({ tarefas: cacheTarefas, ultima: ultimaSync });
   return cacheTarefas;
+}
+
+export interface FiltroTarefas {
+  /** Nomes de setor: traz as tarefas cujo departamento contém a 1ª palavra de cada um. */
+  departamentoContem?: string[];
+  /** Nomes de responsável: traz as tarefas cujo responsável contém cada nome. */
+  responsavelContem?: string[];
+}
+
+function limpaTermo(texto: string, soPrimeiraPalavra = false): string {
+  const limpo = texto.replace(/[,()*%_]/g, " ").replace(/\s+/g, " ").trim();
+  return soPrimeiraPalavra ? (limpo.split(" ")[0] ?? "") : limpo;
+}
+
+/**
+ * Só as tarefas que casam com o filtro, direto no banco. Não usa nem grava o cache geral:
+ * serve para quem vê só o próprio setor ou as próprias tarefas, e carrega bem menos linhas.
+ */
+export async function carregarTarefasFiltradas(filtro: FiltroTarefas): Promise<TarefaGestta[]> {
+  const condicoes: string[] = [];
+  for (const setor of filtro.departamentoContem ?? []) {
+    const termo = limpaTermo(setor, true);
+    if (termo) condicoes.push(`departamento.ilike.*${termo}*`);
+  }
+  for (const nome of filtro.responsavelContem ?? []) {
+    const termo = limpaTermo(nome);
+    if (termo) condicoes.push(`responsavel.ilike.*${termo}*`);
+  }
+  if (!condicoes.length) return [];
+
+  const cliente = clienteLivre();
+  const linhas: LinhaBanco[] = [];
+  let ultimo: string | null = null;
+  // Termina numa página vazia (não numa página curta): com filtro, uma página pode vir curta e ainda haver mais.
+  for (;;) {
+    const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
+      let q = cliente.from(TABELA).select(COLUNAS_SELECT).or(condicoes.join(",")).order("id").limit(TAMANHO_PAGINA);
+      if (ultimo !== null) q = q.gt("id", ultimo);
+      return q;
+    });
+    if (resposta.error) throw traduzErro(resposta.error as never);
+    const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
+    if (!pagina.length) break;
+    linhas.push(...pagina);
+    ultimo = pagina[pagina.length - 1]!.id ?? "";
+  }
+  return linhas.map(linhaParaTarefa);
 }
 
 /** Tira do cache local as tarefas apagadas. */

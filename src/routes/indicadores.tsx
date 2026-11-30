@@ -82,6 +82,8 @@ import {
   agruparMetricas,
   calcularMetricas,
   carregarTarefas,
+  carregarTarefasFiltradas,
+  type FiltroTarefas,
   tarefasDoCacheLocal,
   tarefasDoMes,
   importarTarefas,
@@ -767,14 +769,28 @@ function Indicadores() {
   /** Por Colaborador sem nome escolhido: o detalhe lista todos os colaboradores (Colaborador | Total). */
   const todosColaboradores = escopo === "todos" && secao === "por-colaborador" && colaboradorFiltro === "todos";
 
+  /** Quem vê só o próprio setor ou as próprias tarefas: carrega só o que é dele, direto no banco. */
+  const nomeSessao = sessao?.nome ?? "";
+  const filtroDeTarefas = useMemo<FiltroTarefas | null>(() => {
+    if (escopo === "todos" || escopo === "unidade") return null;
+    if (escopo === "setor") return { departamentoContem: setoresDoEscopo.split("|").filter(Boolean) };
+    return { responsavelContem: nomeSessao ? [nomeSessao] : [] };
+  }, [escopo, setoresDoEscopo, nomeSessao]);
+
   useEffect(() => {
+    if (filtroDeTarefas) {
+      carregarTarefasFiltradas(filtroDeTarefas)
+        .then(setTarefas)
+        .catch((e) => avisarErro(e, "Não foi possível carregar as tarefas."));
+      return;
+    }
     const emCache = tarefasEmCache();
     if (emCache) setTarefas(emCache);
     else void tarefasDoCacheLocal().then((local) => local && setTarefas((atual) => (atual.length ? atual : local)));
     carregarTarefas()
       .then(setTarefas)
       .catch((e) => avisarErro(e, "Não foi possível carregar as tarefas."));
-  }, []);
+  }, [filtroDeTarefas]);
 
   const controleImport = useMemo(
     () => [0, 1, 2].map(() => ({ current: null }) as MutableRefObject<(() => Promise<void>) | null>),
@@ -804,7 +820,7 @@ function Indicadores() {
     setAtualizando(true);
     try {
       const [lista, departamentos, porColaborador, celulasAtuais] = await Promise.all([
-        carregarTarefas(),
+        filtroDeTarefas ? carregarTarefasFiltradas(filtroDeTarefas) : carregarTarefas(),
         carregarAtendimentos(),
         carregarAtendimentosColaborador(),
         carregarCelulas(),

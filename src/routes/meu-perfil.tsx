@@ -62,6 +62,8 @@ function MeuPerfil() {
   const nome = session?.nome ?? "Usuário";
   const role = (session?.role ?? "usuario") as UserRole;
   const rotuloRole = ROLE_PERFIL_LABELS[role] ?? "Colaborador";
+  // O nível real (ex.: Líder de setor) vem do cadastro; a categoria genérica só serve de reserva.
+  const nivelAcesso = session?.nivelAcesso || rotuloRole;
   const cargo = session?.cargo ?? "";
   const setor = session?.setor ?? "";
   const email = session?.email ?? "";
@@ -92,13 +94,13 @@ function MeuPerfil() {
               <p className="text-sm text-[#64748B]">{cargo}</p>
               <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#EEF2F7] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                {rotuloRole}
+                {nivelAcesso}
               </p>
             </div>
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <LinhaPerfil icon={Tag} rotulo="Role" valor={rotuloRole} />
+            <LinhaPerfil icon={Tag} rotulo="Nível de acesso" valor={nivelAcesso} />
             <LinhaPerfil icon={Building2} rotulo="Empresa" valor={EMPRESA_ORCOMA} />
             <LinhaPerfil icon={Building2} rotulo="Setor" valor={setor || "—"} />
             <LinhaPerfil icon={Mail} rotulo="E-mail" valor={email || "—"} />
