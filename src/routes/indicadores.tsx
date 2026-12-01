@@ -949,13 +949,24 @@ function Indicadores() {
   }
 
   /** Por Célula: colaboradores da célula escolhida (ou de todas, com "todas"), ordenados por nome. */
-  const celulaAtual = celulas.find((c) => c.id === celulaFiltro) ?? null;
+  // Líder de setor só enxerga as células do(s) setor(es) que lidera.
+  const celulasVisiveis = useMemo(() => {
+    if (escopo !== "setor") return celulas;
+    const meusSetores = new Set(
+      setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))),
+    );
+    return celulas.filter((c) => {
+      const nome = setoresCelula.find((s) => s.id === c.setorId)?.nome ?? "";
+      return meusSetores.has(normalizarSetor(unificarSetor(nome)));
+    });
+  }, [celulas, escopo, setoresDoEscopo, setoresCelula]);
+  const celulaAtual = celulasVisiveis.find((c) => c.id === celulaFiltro) ?? null;
   const colaboradoresDaCelula = useMemo(() => {
-    const ids = new Set(celulaAtual ? celulaAtual.colaboradorIds : celulas.flatMap((c) => c.colaboradorIds));
+    const ids = new Set(celulaAtual ? celulaAtual.colaboradorIds : celulasVisiveis.flatMap((c) => c.colaboradorIds));
     return catalogo.colaboradores
       .filter((c) => ids.has(c.id))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [catalogo.colaboradores, celulas, celulaAtual]);
+  }, [catalogo.colaboradores, celulasVisiveis, celulaAtual]);
   const pertenceACelula = (responsavel: string) =>
     colaboradoresDaCelula.some((c) => colaboradorCorresponde(c.nome, responsavel));
 
@@ -1019,13 +1030,29 @@ function Indicadores() {
       const membros = catalogo.colaboradores.filter((c) =>
         nomesSetores.some((s) => colaboradorEstaNoSetor(c, s)),
       );
-      return tarefasMes.filter((t) => {
+      const doSetorLider = tarefasMes.filter((t) => {
         const dep = normalizarSetor(t.departamento);
         if (dep === "orientacao ao cliente") {
           return membros.some((m) => colaboradorCorresponde(t.responsavel, m.nome));
         }
         return setores.has(dep) && (!setorAlvo || dep === setorAlvo);
       });
+      // Por Célula / Por Colaborador: refina dentro do setor do líder.
+      if (secao === "por-celula") {
+        const daCelula = doSetorLider.filter((t) => pertenceACelula(t.responsavel));
+        return colaboradorCelulaFiltro === "todos"
+          ? daCelula
+          : daCelula.filter((t) => colaboradorCorresponde(t.responsavel, colaboradorCelulaFiltro));
+      }
+      if (secao === "por-colaborador") {
+        const doSetorEscolhido = membrosDoSetor
+          ? doSetorLider.filter((t) => membrosDoSetor.some((m) => colaboradorCorresponde(t.responsavel, m.nome)))
+          : doSetorLider;
+        return colaboradorFiltro === "todos"
+          ? doSetorEscolhido
+          : doSetorEscolhido.filter((t) => colaboradorCorresponde(t.responsavel, colaboradorFiltro));
+      }
+      return doSetorLider;
     }
     if (escopo === "proprio") {
       const eu = sessao?.nome ?? "";
@@ -1366,7 +1393,7 @@ function Indicadores() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="todas">Todas as células</SelectItem>
-                    {celulas.map((celula) => (
+                    {celulasVisiveis.map((celula) => (
                       <SelectItem key={celula.id} value={celula.id}>
                         {celula.nome} · {setoresCelula.find((s) => s.id === celula.setorId)?.nome ?? "—"}
                       </SelectItem>
