@@ -308,23 +308,23 @@ function abrirIdb(): Promise<IDBDatabase | null> {
     req.onerror = () => resolve(null);
   });
 }
-async function lerCacheLocal(): Promise<CacheLocal | null> {
+async function lerCacheLocal(chave: string = IDB_CHAVE): Promise<CacheLocal | null> {
   const db = await abrirIdb();
   if (!db) return null;
   return new Promise((resolve) => {
-    const req = db.transaction(IDB_LOJA).objectStore(IDB_LOJA).get(IDB_CHAVE);
+    const req = db.transaction(IDB_LOJA).objectStore(IDB_LOJA).get(chave);
     req.onsuccess = () => resolve((req.result as CacheLocal) ?? null);
     req.onerror = () => resolve(null);
   });
 }
-async function gravarCacheLocal(valor: CacheLocal | null): Promise<void> {
+async function gravarCacheLocal(valor: CacheLocal | null, chave: string = IDB_CHAVE): Promise<void> {
   const db = await abrirIdb();
   if (!db) return;
   await new Promise<void>((resolve) => {
     const tx = db.transaction(IDB_LOJA, "readwrite");
     const loja = tx.objectStore(IDB_LOJA);
-    if (valor) loja.put(valor, IDB_CHAVE);
-    else loja.delete(IDB_CHAVE);
+    if (valor) loja.put(valor, chave);
+    else loja.delete(chave);
     tx.oncomplete = () => resolve();
     tx.onerror = () => resolve();
   });
@@ -462,7 +462,10 @@ function limpaTermo(texto: string): string {
  * Só as tarefas que casam com o filtro, direto no banco. Não usa nem grava o cache geral:
  * serve para quem vê só o próprio setor ou as próprias tarefas, e carrega bem menos linhas.
  */
-export async function carregarTarefasFiltradas(filtro: FiltroTarefas): Promise<TarefaGestta[]> {
+export async function carregarTarefasFiltradas(
+  filtro: FiltroTarefas,
+  aoProgredir?: (carregadas: number) => void,
+): Promise<TarefaGestta[]> {
   const departamentos = (filtro.departamentos ?? []).map(limpaTermo).filter(Boolean);
   const responsaveis = (filtro.responsaveis ?? []).map(limpaTermo).filter(Boolean);
   if (!departamentos.length && !responsaveis.length) return [];
@@ -487,9 +490,115 @@ export async function carregarTarefasFiltradas(filtro: FiltroTarefas): Promise<T
     const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
     if (!pagina.length) break;
     linhas.push(...pagina);
+    aoProgredir?.(linhas.length);
     ultimo = pagina[pagina.length - 1]!.id ?? "";
   }
   return linhas.map(linhaParaTarefa);
+}
+
+/** 1º dia do mês seguinte a AAAA-MM (para faixas de data). */
+function inicioDoMesSeguinte(mes: string): string {
+  const [ano = 0, numero = 1] = mes.split("-").map(Number);
+  const proximoAno = numero === 12 ? ano + 1 : ano;
+  const proximoMes = numero === 12 ? 1 : numero + 1;
+  return `${proximoAno}-${String(proximoMes).padStart(2, "0")}-01`;
+}
+
+export interface ProgressoMeses {
+  /** Mês em andamento (AAAA-MM); vazio na última etapa (acumuladas e sem vencimento). */
+  mes: string;
+  /** Meses já concluídos. */
+  feitos: number;
+  meses: number;
+  /** Tarefas já baixadas. */
+  carregadas: number;
+}
+
+/**
+ * Baixa o filtro (setor ou próprio) mês a mês, na ordem de `meses` (AAAA-MM, do mais antigo).
+ * Cada mês traz as tarefas com vencimento nele e as concluídas nele cujo vencimento é anterior.
+ * Depois, as acumuladas do relatório e as sem vencimento. `continuar()` false interrompe a carga.
+ */
+export async function carregarTarefasPorMes(
+  filtro: FiltroTarefas,
+  meses: string[],
+  aoProgredir?: (progresso: ProgressoMeses, parcial?: TarefaGestta[]) => void,
+  continuar: () => boolean = () => true,
+): Promise<TarefaGestta[]> {
+  const departamentos = (filtro.departamentos ?? []).map(limpaTermo).filter(Boolean);
+  const responsaveis = (filtro.responsaveis ?? []).map(limpaTermo).filter(Boolean);
+  if (!departamentos.length && !responsaveis.length) return [];
+
+  const cliente = clienteLivre();
+  const tarefas: TarefaGestta[] = [];
+  const vistos = new Set<string>();
+  const acrescentar = (linhas: LinhaBanco[]) => {
+    for (const r of linhas) {
+      const id = r.id ?? "";
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+      tarefas.push(linhaParaTarefa(r));
+    }
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const paginar = async (criterio: (q: any) => any): Promise<LinhaBanco[]> => {
+    const linhas: LinhaBanco[] = [];
+    let ultimo: string | null = null;
+    for (;;) {
+      const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let q: any = cliente.from(TABELA).select(COLUNAS_SELECT);
+        if (departamentos.length) q = q.in("departamento", departamentos);
+        else q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
+        q = criterio(q).order("id").limit(TAMANHO_PAGINA);
+        if (ultimo !== null) q = q.gt("id", ultimo);
+        return q;
+      });
+      if (resposta.error) throw traduzErro(resposta.error as never);
+      const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
+      linhas.push(...pagina);
+      if (pagina.length < TAMANHO_PAGINA) return linhas;
+      ultimo = pagina[pagina.length - 1]!.id ?? "";
+    }
+  };
+
+  for (const [i, mes] of meses.entries()) {
+    if (!continuar()) return tarefas;
+    aoProgredir?.({ mes, feitos: i, meses: meses.length, carregadas: tarefas.length });
+    const inicio = `${mes}-01`;
+    const fim = inicioDoMesSeguinte(mes);
+    acrescentar(await paginar((q) => q.gte("vencimento", inicio).lt("vencimento", fim)));
+    acrescentar(
+      await paginar((q) => q.gte("data_conclusao", inicio).lt("data_conclusao", fim).lt("vencimento", inicio)),
+    );
+    aoProgredir?.({ mes, feitos: i + 1, meses: meses.length, carregadas: tarefas.length }, [...tarefas]);
+  }
+
+  if (!continuar()) return tarefas;
+  aoProgredir?.({ mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length });
+  acrescentar(await paginar((q) => q.eq("origem", "acumulada")));
+  acrescentar(await paginar((q) => q.is("vencimento", null)));
+  aoProgredir?.({ mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length }, [...tarefas]);
+  return tarefas;
+}
+
+/** Chave do cache salvo no navegador para um filtro (ex.: um setor). */
+function chaveDoFiltro(filtro: FiltroTarefas): string {
+  const dep = (filtro.departamentos ?? []).map(limpaTermo).filter(Boolean).sort();
+  const resp = (filtro.responsaveis ?? []).map(limpaTermo).filter(Boolean).sort();
+  return `filtro:d=${dep.join("|")};r=${resp.join("|")}`;
+}
+
+/** Tarefas do filtro já salvas no navegador: a tela mostra isso na hora e atualiza depois. */
+export async function tarefasFiltradasDoCacheLocal(filtro: FiltroTarefas): Promise<TarefaGestta[] | null> {
+  const local = await lerCacheLocal(chaveDoFiltro(filtro));
+  return local?.tarefas ?? null;
+}
+
+/** Guarda o resultado do filtro no navegador para a próxima abertura. */
+export function gravarTarefasFiltradasNoCacheLocal(filtro: FiltroTarefas, tarefas: TarefaGestta[]): void {
+  void gravarCacheLocal({ tarefas, ultima: null }, chaveDoFiltro(filtro));
 }
 
 /** Tira do cache local as tarefas apagadas. */

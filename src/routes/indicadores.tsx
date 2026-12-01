@@ -82,7 +82,9 @@ import {
   agruparMetricas,
   calcularMetricas,
   carregarTarefas,
-  carregarTarefasFiltradas,
+  carregarTarefasPorMes,
+  gravarTarefasFiltradasNoCacheLocal,
+  tarefasFiltradasDoCacheLocal,
   type FiltroTarefas,
   tarefasDoCacheLocal,
   tarefasDoMes,
@@ -468,6 +470,18 @@ function colaboradorEstaNoSetor(
  * Timeout do banco (consulta longa demais): não mostra o aviso técnico na tela.
  * Os demais erros continuam aparecendo como antes.
  */
+/** Meses da carga por mês: só 2026 (jan a dez), na ordem cronológica. */
+const MESES_DA_CARGA = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+
+type ProgressoTarefas = { carregadas: number; total?: number | null; mes?: string; feitos?: number; meses?: number };
+
+/** Fração (0 a 1) já baixada: por mês quando o filtro baixa mês a mês; senão pelo total. */
+function fracaoDoProgresso(p: ProgressoTarefas): number {
+  if (p.meses) return Math.min(1, (p.feitos ?? 0) / p.meses);
+  if (p.total) return Math.min(1, p.carregadas / p.total);
+  return 0;
+}
+
 function avisarErro(erro: unknown, mensagemPadrao: string) {
   if (erro instanceof Error && /statement timeout|canceling statement/i.test(erro.message)) {
     console.warn("[Indicadores] consulta demorou demais:", erro.message);
@@ -539,6 +553,8 @@ function Indicadores() {
   const [aba, setAba] = useState("visao-geral");
   const [secao, setSecao] = useState<SecaoIndicadores>("por-setor");
   const [tarefas, setTarefas] = useState<TarefaGestta[]>([]);
+  const [carregandoTarefas, setCarregandoTarefas] = useState(false);
+  const [progresso, setProgresso] = useState<ProgressoTarefas>({ carregadas: 0, total: null });
   const [atendimentos, setAtendimentos] = useState<AtendimentoDepartamento[]>([]);
   const [atendimentosColaborador, setAtendimentosColaborador] = useState<AtendimentoColaborador[]>([]);
   const [atendimentosAberto, setAtendimentosAberto] = useState(false);
@@ -784,17 +800,52 @@ function Indicadores() {
 
   useEffect(() => {
     if (filtroDeTarefas) {
-      carregarTarefasFiltradas(filtroDeTarefas)
-        .then(setTarefas)
-        .catch((e) => avisarErro(e, "Não foi possível carregar as tarefas."));
-      return;
+      // Mostra o que já está salvo no navegador e atualiza com o banco logo em seguida.
+      let ativo = true;
+      let veioDoBanco = false;
+      let mostrouCache = false;
+      setCarregandoTarefas(true);
+      void tarefasFiltradasDoCacheLocal(filtroDeTarefas).then((local) => {
+        if (ativo && local && !veioDoBanco) {
+          mostrouCache = true;
+          setTarefas(local);
+        }
+      });
+      carregarTarefasPorMes(
+        filtroDeTarefas,
+        MESES_DA_CARGA,
+        (p, parcial) => {
+          setProgresso(p);
+          // Com cache na tela, só troca os dados quando a carga terminar (evita números parciais).
+          if (ativo && parcial && !mostrouCache) setTarefas(parcial);
+        },
+        () => ativo,
+      )
+        .then((lista) => {
+          if (!ativo) return;
+          veioDoBanco = true;
+          setTarefas(lista);
+          gravarTarefasFiltradasNoCacheLocal(filtroDeTarefas, lista);
+        })
+        .catch((e) => {
+          if (ativo) avisarErro(e, "Não foi possível carregar as tarefas.");
+        })
+        .finally(() => {
+          if (ativo) setCarregandoTarefas(false);
+        });
+      return () => {
+        ativo = false;
+      };
     }
     const emCache = tarefasEmCache();
     if (emCache) setTarefas(emCache);
     else void tarefasDoCacheLocal().then((local) => local && setTarefas((atual) => (atual.length ? atual : local)));
-    carregarTarefas()
+    setCarregandoTarefas(true);
+    carregarTarefas((carregadas, total) => setProgresso({ carregadas, total }))
       .then(setTarefas)
-      .catch((e) => avisarErro(e, "Não foi possível carregar as tarefas."));
+      .catch((e) => avisarErro(e, "Não foi possível carregar as tarefas."))
+      .finally(() => setCarregandoTarefas(false));
+    return undefined;
   }, [filtroDeTarefas]);
 
   const controleImport = useMemo(
@@ -825,12 +876,15 @@ function Indicadores() {
     setAtualizando(true);
     try {
       const [lista, departamentos, porColaborador, celulasAtuais] = await Promise.all([
-        filtroDeTarefas ? carregarTarefasFiltradas(filtroDeTarefas) : carregarTarefas(),
+        filtroDeTarefas
+          ? carregarTarefasPorMes(filtroDeTarefas, MESES_DA_CARGA, (p) => setProgresso(p))
+          : carregarTarefas((carregadas, total) => setProgresso({ carregadas, total })),
         carregarAtendimentos(),
         carregarAtendimentosColaborador(),
         carregarCelulas(),
       ]);
       setTarefas(lista);
+      if (filtroDeTarefas) gravarTarefasFiltradasNoCacheLocal(filtroDeTarefas, lista);
       setAtendimentos(departamentos);
       setAtendimentosColaborador(porColaborador);
       setCelulas(celulasAtuais);
@@ -1207,7 +1261,7 @@ function Indicadores() {
 
         <nav
           aria-label="Seções de indicadores"
-          className="mt-6 flex flex-wrap gap-2 rounded-xl border border-[#D9E0EA] bg-white p-1.5"
+          className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E0EA] bg-white p-1.5"
         >
           {SECOES_INDICADORES.filter((s) => !soProprio || s.valor === "por-colaborador").map((s) => {
             const Icone = s.icone;
@@ -1229,6 +1283,31 @@ function Indicadores() {
               </button>
             );
           })}
+          {carregandoTarefas || atualizando ? (
+            <div
+              role="status"
+              className="ml-auto inline-flex items-center gap-2.5 whitespace-nowrap rounded-full border border-[#D9E0EA] bg-[#F8FAFC] px-3.5 py-1.5 text-sm text-[#1E3A8A] shadow-sm"
+            >
+              <RefreshCw className="h-4 w-4 animate-spin" />
+              <span className="font-medium">
+                {progresso.meses
+                  ? progresso.mes
+                    ? `Baixando ${rotuloMesLongo(progresso.mes)} · ${progresso.feitos ?? 0} de ${progresso.meses} meses · ${progresso.carregadas.toLocaleString("pt-BR")} tarefas`
+                    : `Baixando acumuladas e sem vencimento · ${progresso.carregadas.toLocaleString("pt-BR")} tarefas`
+                  : progresso.total
+                    ? `Baixando tarefas… ${progresso.carregadas.toLocaleString("pt-BR")} de ${progresso.total.toLocaleString("pt-BR")}`
+                    : `Baixando tarefas… ${progresso.carregadas.toLocaleString("pt-BR")} carregadas`}
+              </span>
+              {progresso.meses || progresso.total ? (
+                <span className="h-1.5 w-28 overflow-hidden rounded-full bg-[#E9EEF5]">
+                  <span
+                    className="block h-full rounded-full bg-[#1E3A8A] transition-all"
+                    style={{ width: `${fracaoDoProgresso(progresso) * 100}%` }}
+                  />
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </nav>
 
         {secao !== "importar" ? (
@@ -1475,7 +1554,7 @@ function Indicadores() {
         <TabelaMetricas
           titulo={secao === "por-setor" ? "Setor" : "Colaborador"}
           grupos={gruposTarefas}
-          ocultarVazio={soProprio}
+          ocultarVazio={soProprio || (carregandoTarefas && tarefas.length === 0)}
         />
         </>
         ) : null}
