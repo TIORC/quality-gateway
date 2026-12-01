@@ -431,7 +431,9 @@ function mesmoInstante(a: string | null, b: string | null): boolean {
 const LIMITE_PARALELO = 6;
 const FAIXAS_DE_ID: [string | null, string | null][] = (() => {
   // Limites em ordem: entre dois limites consecutivos fica uma faixa; antes do primeiro e depois do último, também.
-  const limites = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", "a", "b", "c", "d", "e", "f", "g"];
+  // Sem ":" entre "9" e "a": na ordenação do banco (collation de idioma) ":" vem ANTES dos dígitos,
+  // então a faixa [":", "a") pegava quase tudo e duplicava as tarefas.
+  const limites = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "g"];
   const faixas: [string | null, string | null][] = [[null, limites[0]!]];
   for (let i = 0; i < limites.length - 1; i++) faixas.push([limites[i]!, limites[i + 1]!]);
   faixas.push([limites[limites.length - 1]!, null]);
@@ -487,8 +489,10 @@ export async function carregarTarefas(
     ),
     LIMITE_PARALELO,
   );
-  const todas = partes.flat();
-  cacheTarefas = todas.map(linhaParaTarefa);
+  // Rede de segurança: o Id é único; se alguma faixa se sobrepuser, não conta a mesma tarefa duas vezes.
+  const unicas = new Map<string, LinhaBanco>();
+  for (const linha of partes.flat()) unicas.set(linha.id ?? "", linha);
+  cacheTarefas = [...unicas.values()].map(linhaParaTarefa);
   ultimaSync = resumo.ultima;
   void gravarCacheLocal({ tarefas: cacheTarefas, ultima: ultimaSync });
   return cacheTarefas;
