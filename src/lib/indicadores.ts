@@ -432,7 +432,10 @@ export function setoresDeMembroIndicadores(colaborador: {
   email?: string;
   setor?: string;
   setoresAdicionais?: string[];
+  status?: string;
 }): string[] {
+  // Colaborador desativado deixa de contar nos indicadores (o histórico das tarefas continua).
+  if (colaborador.status === "Inativo") return [];
   const principal = colaborador.setor ? [colaborador.setor] : [];
   const email = (colaborador.email ?? "").trim().toLowerCase();
   if (EMAILS_VEEM_TODOS_SO_SETOR_PRINCIPAL.has(email)) return principal;

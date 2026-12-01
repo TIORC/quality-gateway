@@ -1508,6 +1508,7 @@ function GerirColaboradorDialog({
   const [novoSetorAdicional, setNovoSetorAdicional] = useState("");
   const [criandoSetorAdicional, setCriandoSetorAdicional] = useState(false);
   const [exclusao, setExclusao] = useState(colaborador?.exclusao ?? "Sem acesso");
+  const [status, setStatus] = useState<"Ativo" | "Inativo">(colaborador?.status ?? "Ativo");
   const [nome, setNome] = useState(colaborador?.nome ?? "");
   const [email, setEmail] = useState(colaborador?.email ?? "");
   const [grupos, setGrupos] = useState<string[]>(
@@ -1638,6 +1639,7 @@ function GerirColaboradorDialog({
       unidade,
       nivelAcesso,
       exclusao,
+      status,
       permAdicionarDocumentos: permAdicionar,
       permModificarDocumentos: permModificar,
       permExcluirDocumentos: permExcluir,
@@ -2018,6 +2020,29 @@ function GerirColaboradorDialog({
               </SelectContent>
             </Select>
           </Campo>
+
+          {!ehDevSistema ? (
+            <Campo rotulo="Situação">
+              <label
+                htmlFor="gerir-colaborador-ativo"
+                className="flex cursor-pointer items-start gap-2.5 rounded-md border border-[#E2E8F0] px-3 py-2 text-sm"
+              >
+                <Checkbox
+                  id="gerir-colaborador-ativo"
+                  checked={status === "Inativo"}
+                  onCheckedChange={(marcado) => setStatus(marcado === true ? "Inativo" : "Ativo")}
+                  className="mt-0.5"
+                />
+                <span>
+                  Desativar colaborador
+                  <span className="block text-xs text-[#64748B]">
+                    Bloqueia o login e tira a pessoa dos indicadores. O histórico é mantido e dá
+                    para reativar depois.
+                  </span>
+                </span>
+              </label>
+            </Campo>
+          ) : null}
 
           {podeLiberar ? (
             <>

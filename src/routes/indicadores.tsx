@@ -460,7 +460,7 @@ function setorDoCadastroCorresponde(setorCadastro: string | undefined, setorGest
 
 /** Pessoa conta nos indicadores do setor principal e de todos os setores adicionais (salvo exceções). */
 function colaboradorEstaNoSetor(
-  colaborador: { email?: string; setor?: string; setoresAdicionais?: string[] },
+  colaborador: { email?: string; setor?: string; setoresAdicionais?: string[]; status?: string },
   setorGestta: string,
 ): boolean {
   return setoresDeMembroIndicadores(colaborador).some((setor) =>

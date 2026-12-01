@@ -130,9 +130,10 @@ function colaboradoraDoRow(
     | "perm_excluir_planos"
     | "setores_liderados"
     | "setores_adicionais"
-  >,
+  > & { status?: string | null },
 ): Colaborador {
   return {
+    status: row.status === "Inativo" ? "Inativo" : "Ativo",
     id: row.id,
     nome: row.nome,
     cargo: row.cargo,
@@ -225,8 +226,10 @@ function colaboradorParaAtualizacao(dados: Colaborador): {
   perm_excluir_planos: boolean;
   setores_liderados: string[];
   setores_adicionais: string[];
+  status: "Ativo" | "Inativo";
 } {
   return {
+    status: dados.status === "Inativo" ? "Inativo" : "Ativo",
     nome: dados.nome,
     email: dados.email ?? "",
     cargo: dados.cargo,
@@ -481,11 +484,17 @@ export async function atualizarColaborador(dados: Colaborador): Promise<Colabora
     .update(colaboradorParaAtualizacao(dados))
     .eq("id", dados.id)
     .select(
-      "id,nome,email,cargo,unidade,cidade,setor,nivel_acesso,grupos,exclusao,perm_adicionar_documentos,perm_modificar_documentos,perm_excluir_documentos,perm_excluir_planos,setores_liderados,setores_adicionais",
+      "id,nome,email,cargo,unidade,cidade,setor,nivel_acesso,grupos,exclusao,status,perm_adicionar_documentos,perm_modificar_documentos,perm_excluir_documentos,perm_excluir_planos,setores_liderados,setores_adicionais",
     )
     .single();
   if (error) throw traduzErro(error);
   if (!data) throw new Error("Colaborador não encontrado.");
+  // Desativar bloqueia o login (auth.ts recusa usuarios.ativo = false); reativar libera de novo.
+  const { error: erroLogin } = await client
+    .from("usuarios")
+    .update({ ativo: data.status !== "Inativo" })
+    .eq("colaborador_id", dados.id);
+  if (erroLogin) throw traduzErro(erroLogin);
   return colaboradoraDoRow(data);
 }
 

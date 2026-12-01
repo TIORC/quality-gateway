@@ -53,6 +53,8 @@ export interface Colaborador {
   setoresLiderados?: string[];
   /** Outros setores em que a pessoa conta nos indicadores (além do setor principal). Não altera o acesso. */
   setoresAdicionais?: string[];
+  /** "Inativo" bloqueia o login e tira a pessoa dos indicadores, mantendo o histórico. */
+  status?: "Ativo" | "Inativo";
 }
 
 export type StatusFuncionario = "Ativo" | "Inativo";
