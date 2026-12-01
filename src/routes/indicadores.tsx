@@ -600,14 +600,14 @@ function Indicadores() {
       ]);
       // Diretoria vê os setores da sua unidade; líder de setor, os setores que lidera;
       // os demais, só os indicadores em que são responsáveis.
-      const setores = new Set(setoresDoEscopo.split("|").filter(Boolean));
+      const setores = new Set(setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))));
       const permitidos = new Set(
         listaIndicadores
           .filter((i) =>
             escopo === "unidade"
               ? setorEhDaUnidade(i.setor, unidadeDoEscopo)
               : escopo === "setor"
-                ? setores.has(normalizarSetor(i.setor))
+                ? setores.has(normalizarSetor(unificarSetor(i.setor)))
                 : i.responsavelId === colaboradorId,
           )
           .map((i) => i.id),
@@ -771,11 +771,16 @@ function Indicadores() {
 
   /** Quem vê só o próprio setor ou as próprias tarefas: carrega só o que é dele, direto no banco. */
   const nomeSessao = sessao?.nome ?? "";
+  // Setor principal e liderados como estão no cadastro, unificados no nome que o Gestta usa.
+  const setoresSessao = [sessao?.setor ?? "", ...(sessao?.setoresLiderados ?? [])].join("|");
   const filtroDeTarefas = useMemo<FiltroTarefas | null>(() => {
     if (escopo === "todos" || escopo === "unidade") return null;
-    if (escopo === "setor") return { departamentoContem: setoresDoEscopo.split("|").filter(Boolean) };
-    return { responsavelContem: nomeSessao ? [nomeSessao] : [] };
-  }, [escopo, setoresDoEscopo, nomeSessao]);
+    if (escopo === "setor") {
+      const nomes = setoresSessao.split("|").filter(Boolean).map((s) => unificarSetor(s));
+      return { departamentos: [...new Set(nomes)] };
+    }
+    return { responsaveis: nomeSessao ? [nomeSessao] : [] };
+  }, [escopo, setoresSessao, nomeSessao]);
 
   useEffect(() => {
     if (filtroDeTarefas) {
@@ -938,7 +943,7 @@ function Indicadores() {
   );
   const tarefasFiltradas = useMemo(() => {
     if (escopo === "setor") {
-      const setores = new Set(setoresDoEscopo.split("|").filter(Boolean));
+      const setores = new Set(setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))));
       // Na aba Por Setor, o seletor (já no setor do líder) restringe as tarefas.
       const setorAlvo = secao === "por-setor" && setorFiltro !== "todos" ? normalizarSetor(setorFiltro) : "";
       return tarefasMes.filter(

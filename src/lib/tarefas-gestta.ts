@@ -448,15 +448,14 @@ export async function carregarTarefas(
 }
 
 export interface FiltroTarefas {
-  /** Nomes de setor: traz as tarefas cujo departamento contém a 1ª palavra de cada um. */
-  departamentoContem?: string[];
-  /** Nomes de responsável: traz as tarefas cujo responsável contém cada nome. */
-  responsavelContem?: string[];
+  /** Nomes de setor exatamente como estão gravados no banco (ex.: "Fiscal Maracás"). Usa índice. */
+  departamentos?: string[];
+  /** Nomes de responsável: traz as tarefas cujo responsável contém cada nome. Sem índice (mais lento). */
+  responsaveis?: string[];
 }
 
-function limpaTermo(texto: string, soPrimeiraPalavra = false): string {
-  const limpo = texto.replace(/[,()*%_]/g, " ").replace(/\s+/g, " ").trim();
-  return soPrimeiraPalavra ? (limpo.split(" ")[0] ?? "") : limpo;
+function limpaTermo(texto: string): string {
+  return texto.replace(/[,()*%_]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -464,16 +463,9 @@ function limpaTermo(texto: string, soPrimeiraPalavra = false): string {
  * serve para quem vê só o próprio setor ou as próprias tarefas, e carrega bem menos linhas.
  */
 export async function carregarTarefasFiltradas(filtro: FiltroTarefas): Promise<TarefaGestta[]> {
-  const condicoes: string[] = [];
-  for (const setor of filtro.departamentoContem ?? []) {
-    const termo = limpaTermo(setor, true);
-    if (termo) condicoes.push(`departamento.ilike.*${termo}*`);
-  }
-  for (const nome of filtro.responsavelContem ?? []) {
-    const termo = limpaTermo(nome);
-    if (termo) condicoes.push(`responsavel.ilike.*${termo}*`);
-  }
-  if (!condicoes.length) return [];
+  const departamentos = (filtro.departamentos ?? []).map(limpaTermo).filter(Boolean);
+  const responsaveis = (filtro.responsaveis ?? []).map(limpaTermo).filter(Boolean);
+  if (!departamentos.length && !responsaveis.length) return [];
 
   const cliente = clienteLivre();
   const linhas: LinhaBanco[] = [];
@@ -481,7 +473,13 @@ export async function carregarTarefasFiltradas(filtro: FiltroTarefas): Promise<T
   // Termina numa página vazia (não numa página curta): com filtro, uma página pode vir curta e ainda haver mais.
   for (;;) {
     const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
-      let q = cliente.from(TABELA).select(COLUNAS_SELECT).or(condicoes.join(",")).order("id").limit(TAMANHO_PAGINA);
+      let q = cliente.from(TABELA).select(COLUNAS_SELECT);
+      if (departamentos.length) {
+        q = q.in("departamento", departamentos);
+      } else {
+        q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
+      }
+      q = q.order("id").limit(TAMANHO_PAGINA);
       if (ultimo !== null) q = q.gt("id", ultimo);
       return q;
     });
