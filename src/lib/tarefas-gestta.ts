@@ -504,6 +504,16 @@ function inicioDoMesSeguinte(mes: string): string {
   return `${proximoAno}-${String(proximoMes).padStart(2, "0")}-01`;
 }
 
+/** Data da última importação gravada: muda a cada importação. Consulta barata (índice em importado_em). */
+export async function ultimaImportacaoBanco(): Promise<string | null> {
+  const resposta = await comRetentativa(() =>
+    clienteLivre().from(TABELA).select("importado_em").order("importado_em", { ascending: false }).limit(1),
+  );
+  if (resposta.error) throw traduzErro(resposta.error as never);
+  const linha = ((resposta.data ?? []) as unknown as LinhaBanco[])[0];
+  return linha?.importado_em ?? null;
+}
+
 export interface ProgressoMeses {
   /** Mês em andamento (AAAA-MM); vazio na última etapa (acumuladas e sem vencimento). */
   mes: string;
@@ -512,6 +522,8 @@ export interface ProgressoMeses {
   meses: number;
   /** Tarefas já baixadas. */
   carregadas: number;
+  /** true quando o mês veio do navegador, sem consultar o banco. */
+  doCache?: boolean;
 }
 
 /**
@@ -522,22 +534,34 @@ export interface ProgressoMeses {
 export async function carregarTarefasPorMes(
   filtro: FiltroTarefas,
   meses: string[],
-  aoProgredir?: (progresso: ProgressoMeses, parcial?: TarefaGestta[]) => void,
-  continuar: () => boolean = () => true,
+  opcoes: {
+    /** Ignora o que está salvo no navegador e baixa tudo de novo (botão Atualizar). */
+    forcar?: boolean;
+    aoProgredir?: (progresso: ProgressoMeses, parcial?: TarefaGestta[]) => void;
+    continuar?: () => boolean;
+  } = {},
 ): Promise<TarefaGestta[]> {
+  const { forcar = false, aoProgredir, continuar = () => true } = opcoes;
   const departamentos = (filtro.departamentos ?? []).map(limpaTermo).filter(Boolean);
   const responsaveis = (filtro.responsaveis ?? []).map(limpaTermo).filter(Boolean);
   if (!departamentos.length && !responsaveis.length) return [];
 
   const cliente = clienteLivre();
+  const base = chaveDoFiltro(filtro);
+  // O que está salvo no navegador vale enquanto nada tiver sido importado depois dele.
+  const stamp = await ultimaImportacaoBanco();
+  const usaSalvo = async (chave: string): Promise<TarefaGestta[] | null> => {
+    if (forcar) return null;
+    const salvo = await lerCacheLocal(chave);
+    return salvo && salvo.ultima === stamp ? salvo.tarefas : null;
+  };
   const tarefas: TarefaGestta[] = [];
   const vistos = new Set<string>();
-  const acrescentar = (linhas: LinhaBanco[]) => {
-    for (const r of linhas) {
-      const id = r.id ?? "";
-      if (vistos.has(id)) continue;
-      vistos.add(id);
-      tarefas.push(linhaParaTarefa(r));
+  const acrescentar = (lista: TarefaGestta[]) => {
+    for (const t of lista) {
+      if (vistos.has(t.id)) continue;
+      vistos.add(t.id);
+      tarefas.push(t);
     }
   };
 
@@ -565,21 +589,42 @@ export async function carregarTarefasPorMes(
 
   for (const [i, mes] of meses.entries()) {
     if (!continuar()) return tarefas;
+    const chaveMes = `${base}|mes:${mes}`;
+    const doNavegador = await usaSalvo(chaveMes);
+    if (doNavegador) {
+      acrescentar(doNavegador);
+      aoProgredir?.({ mes, feitos: i + 1, meses: meses.length, carregadas: tarefas.length, doCache: true }, [...tarefas]);
+      continue;
+    }
     aoProgredir?.({ mes, feitos: i, meses: meses.length, carregadas: tarefas.length });
     const inicio = `${mes}-01`;
     const fim = inicioDoMesSeguinte(mes);
-    acrescentar(await paginar((q) => q.gte("vencimento", inicio).lt("vencimento", fim)));
-    acrescentar(
-      await paginar((q) => q.gte("data_conclusao", inicio).lt("data_conclusao", fim).lt("vencimento", inicio)),
-    );
+    const doMes = [
+      ...(await paginar((q) => q.gte("vencimento", inicio).lt("vencimento", fim))),
+      ...(await paginar((q) => q.gte("data_conclusao", inicio).lt("data_conclusao", fim).lt("vencimento", inicio))),
+    ].map(linhaParaTarefa);
+    void gravarCacheLocal({ tarefas: doMes, ultima: stamp }, chaveMes);
+    acrescentar(doMes);
     aoProgredir?.({ mes, feitos: i + 1, meses: meses.length, carregadas: tarefas.length }, [...tarefas]);
   }
 
   if (!continuar()) return tarefas;
-  aoProgredir?.({ mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length });
-  acrescentar(await paginar((q) => q.eq("origem", "acumulada")));
-  acrescentar(await paginar((q) => q.is("vencimento", null)));
-  aoProgredir?.({ mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length }, [...tarefas]);
+  const chaveExtras = `${base}|extras`;
+  let extras = await usaSalvo(chaveExtras);
+  const extrasDoNavegador = extras !== null;
+  if (!extras) {
+    aoProgredir?.({ mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length });
+    extras = [
+      ...(await paginar((q) => q.eq("origem", "acumulada"))),
+      ...(await paginar((q) => q.is("vencimento", null))),
+    ].map(linhaParaTarefa);
+    void gravarCacheLocal({ tarefas: extras, ultima: stamp }, chaveExtras);
+  }
+  acrescentar(extras);
+  aoProgredir?.(
+    { mes: "", feitos: meses.length, meses: meses.length, carregadas: tarefas.length, doCache: extrasDoNavegador },
+    [...tarefas],
+  );
   return tarefas;
 }
 

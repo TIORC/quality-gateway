@@ -473,7 +473,14 @@ function colaboradorEstaNoSetor(
 /** Meses da carga por mês: só 2026 (jan a dez), na ordem cronológica. */
 const MESES_DA_CARGA = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
 
-type ProgressoTarefas = { carregadas: number; total?: number | null; mes?: string; feitos?: number; meses?: number };
+type ProgressoTarefas = {
+  carregadas: number;
+  total?: number | null;
+  mes?: string;
+  feitos?: number;
+  meses?: number;
+  doCache?: boolean;
+};
 
 /** Fração (0 a 1) já baixada: por mês quando o filtro baixa mês a mês; senão pelo total. */
 function fracaoDoProgresso(p: ProgressoTarefas): number {
@@ -811,16 +818,14 @@ function Indicadores() {
           setTarefas(local);
         }
       });
-      carregarTarefasPorMes(
-        filtroDeTarefas,
-        MESES_DA_CARGA,
-        (p, parcial) => {
+      carregarTarefasPorMes(filtroDeTarefas, MESES_DA_CARGA, {
+        aoProgredir: (p, parcial) => {
           setProgresso(p);
           // Com cache na tela, só troca os dados quando a carga terminar (evita números parciais).
           if (ativo && parcial && !mostrouCache) setTarefas(parcial);
         },
-        () => ativo,
-      )
+        continuar: () => ativo,
+      })
         .then((lista) => {
           if (!ativo) return;
           veioDoBanco = true;
@@ -877,7 +882,10 @@ function Indicadores() {
     try {
       const [lista, departamentos, porColaborador, celulasAtuais] = await Promise.all([
         filtroDeTarefas
-          ? carregarTarefasPorMes(filtroDeTarefas, MESES_DA_CARGA, (p) => setProgresso(p))
+          ? carregarTarefasPorMes(filtroDeTarefas, MESES_DA_CARGA, {
+            forcar: true,
+            aoProgredir: (p) => setProgresso(p),
+          })
           : carregarTarefas((carregadas, total) => setProgresso({ carregadas, total })),
         carregarAtendimentos(),
         carregarAtendimentosColaborador(),
@@ -1292,7 +1300,7 @@ function Indicadores() {
               <span className="font-medium">
                 {progresso.meses
                   ? progresso.mes
-                    ? `Baixando ${rotuloMesLongo(progresso.mes)} · ${progresso.feitos ?? 0} de ${progresso.meses} meses · ${progresso.carregadas.toLocaleString("pt-BR")} tarefas`
+                    ? `${progresso.doCache ? "Lendo" : "Baixando"} ${rotuloMesLongo(progresso.mes)} · ${progresso.feitos ?? 0} de ${progresso.meses} meses · ${progresso.carregadas.toLocaleString("pt-BR")} tarefas`
                     : `Baixando acumuladas e sem vencimento · ${progresso.carregadas.toLocaleString("pt-BR")} tarefas`
                   : progresso.total
                     ? `Baixando tarefas… ${progresso.carregadas.toLocaleString("pt-BR")} de ${progresso.total.toLocaleString("pt-BR")}`
