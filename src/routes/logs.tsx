@@ -40,6 +40,10 @@ const ROTULO_ACAO: Record<AcaoLog, string> = {
   editado: "Editado",
   movimentado: "Movimentado",
   excluido: "Excluído",
+  importado: "Importado",
+  entrou: "Entrou",
+  saiu: "Saiu",
+  acessou: "Acessou página",
 };
 
 const COR_ACAO: Record<AcaoLog, string> = {
@@ -47,11 +51,17 @@ const COR_ACAO: Record<AcaoLog, string> = {
   editado: "bg-blue-100 text-blue-800",
   movimentado: "bg-amber-100 text-amber-800",
   excluido: "bg-red-100 text-red-800",
+  importado: "bg-violet-100 text-violet-800",
+  entrou: "bg-emerald-100 text-emerald-800",
+  saiu: "bg-slate-200 text-slate-800",
+  acessou: "bg-sky-100 text-sky-800",
 };
 
 const ROTULO_ENTIDADE: Record<EntidadeLog, string> = {
   pop: "POP",
   politica: "Política",
+  tarefas: "Tarefas do Gestta",
+  sistema: "Sistema",
 };
 
 const TODOS = "todos";

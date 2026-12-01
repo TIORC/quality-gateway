@@ -10,8 +10,16 @@ import { exigirCloud } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { getSession } from "@/lib/auth";
 
-export type AcaoLog = "adicionado" | "editado" | "movimentado" | "excluido";
-export type EntidadeLog = "pop" | "politica";
+export type AcaoLog =
+  | "adicionado"
+  | "editado"
+  | "movimentado"
+  | "excluido"
+  | "importado"
+  | "entrou"
+  | "saiu"
+  | "acessou";
+export type EntidadeLog = "pop" | "politica" | "tarefas" | "sistema";
 
 export interface LogAtividade {
   id: string;

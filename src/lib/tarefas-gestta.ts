@@ -16,6 +16,7 @@
  *    é o mês escolhido, sem filtrar por status. Cada importação substitui só as acumuladas
  *    da(s) competência(s) do arquivo; os demais meses são preservados.
  */
+import { registrarLog } from "@/lib/logs-atividade";
 import { tabelaAusente, traduzErro } from "@/lib/organizacao";
 import { clienteLivre } from "@/lib/supabase-livro";
 
@@ -39,6 +40,8 @@ export interface TarefaGestta {
 }
 
 export interface ResultadoImportacao {
+  /** true quando a cópia local foi atualizada com a importação (sem baixar o banco inteiro). */
+  cacheAtualizado?: boolean;
   lidas: number;
   novas: number;
   atualizadas: number;
@@ -411,6 +414,15 @@ async function resumoBanco(): Promise<{ total: number; ultima: string | null }> 
   return { total: Number(linha.total ?? 0), ultima: linha.ultima ?? null };
 }
 
+/** Compara datas do banco mesmo que venham em formatos diferentes ("T" ou espaço, "+00" ou "+00:00"). */
+function mesmoInstante(a: string | null, b: string | null): boolean {
+  if (!a || !b) return a === b;
+  const ler = (s: string) => Date.parse(s.trim().replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"));
+  const na = ler(a);
+  const nb = ler(b);
+  return Number.isNaN(na) || Number.isNaN(nb) ? a === b : na === nb;
+}
+
 /** Todas as tarefas: usa o cache local e só baixa o que mudou; carga completa quando necessário. */
 export async function carregarTarefas(
   aoProgredir?: (carregadas: number, total: number) => void,
@@ -709,6 +721,52 @@ async function responsaveisExistem(nomes: string[]): Promise<Set<string>> {
   return achados;
 }
 
+/** Ids das tarefas do Gestta com vencimento no mês, nos departamentos informados (só origem gestta). */
+async function idsGesttaDoMes(mes: string, departamentos: string[]): Promise<string[]> {
+  const cliente = clienteLivre();
+  const inicio = `${mes}-01`;
+  const fim = inicioDoMesSeguinte(mes);
+  const ids: string[] = [];
+  let ultimo: string | null = null;
+  for (;;) {
+    const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
+      let q = cliente
+        .from(TABELA)
+        .select("id")
+        .eq("origem", "gestta")
+        .in("departamento", departamentos)
+        .gte("vencimento", inicio)
+        .lt("vencimento", fim)
+        .order("id")
+        .limit(TAMANHO_PAGINA);
+      if (ultimo !== null) q = q.gt("id", ultimo);
+      return q;
+    });
+    if (resposta.error) throw traduzErro(resposta.error as never);
+    const pagina = (resposta.data ?? []) as unknown as { id: string }[];
+    ids.push(...pagina.map((r) => r.id));
+    if (pagina.length < TAMANHO_PAGINA) return ids;
+    ultimo = pagina[pagina.length - 1]!.id;
+  }
+}
+
+/**
+ * Atualiza a cópia local com o que a importação mudou (saíram e entraram/mudaram), sem baixar o banco.
+ * Devolve false se não há cópia local para atualizar: aí a tela faz a carga completa.
+ */
+async function aplicarImportacaoNoCache(removidos: string[], gravados: TarefaGestta[]): Promise<boolean> {
+  if (!cacheTarefas) await tarefasDoCacheLocal();
+  if (!cacheTarefas) return false;
+  const fora = new Set(removidos);
+  const mapa = new Map<string, TarefaGestta>();
+  for (const t of cacheTarefas) if (!fora.has(t.id)) mapa.set(t.id, t);
+  for (const t of gravados) mapa.set(t.id, t);
+  cacheTarefas = [...mapa.values()];
+  ultimaSync = await ultimaImportacaoBanco();
+  void gravarCacheLocal({ tarefas: cacheTarefas, ultima: ultimaSync });
+  return true;
+}
+
 /**
  * Grava as tarefas sem duplicar: o Id é a chave. Tarefas novas são inseridas;
  * as que já existem são sempre regravadas (status, conclusão etc.).
@@ -831,6 +889,32 @@ export async function importarTarefas(
     aoProgredir?.(Math.min(i + TAMANHO_PAGINA, gravar.length), gravar.length);
   }
 
+  // Planilha do Gestta é a foto do período: tarefas do Gestta que estavam no mês e no departamento
+  // do arquivo, e não vieram nele, saem do banco. Acumuladas, complementares e os demais meses ficam.
+  // Só roda após a gravação ter dado certo.
+  const importacaoGestta = !apenasNovas && tarefas.length > 0 && tarefas.every((t) => t.origem === "gestta");
+  const removidos: string[] = [];
+  if (importacaoGestta) {
+    const departamentosPorMes = new Map<string, Set<string>>();
+    for (const t of tarefas) {
+      const mes = t.vencimento?.slice(0, 7);
+      if (!mes || !t.departamento) continue;
+      const conjunto = departamentosPorMes.get(mes) ?? new Set<string>();
+      conjunto.add(t.departamento);
+      departamentosPorMes.set(mes, conjunto);
+    }
+    const doArquivo = new Set(tarefas.map((t) => t.id));
+    for (const [mes, departamentos] of departamentosPorMes) {
+      for (const id of await idsGesttaDoMes(mes, [...departamentos])) {
+        if (!doArquivo.has(id)) removidos.push(id);
+      }
+    }
+    if (removidos.length > 0) {
+      await apagarTarefasPorId(removidos);
+      esquecerTarefas(removidos);
+    }
+  }
+
   // Relatório de acumuladas: a coluna Competência define o mês da tela.
   const mesCompetencia = substituirAcumuladas
     ? mesDaCompetencia(tarefas.find((t) => t.competencia)?.competencia ?? "")
@@ -841,7 +925,38 @@ export async function importarTarefas(
     if (m) contagemMes.set(m, (contagemMes.get(m) ?? 0) + 1);
   }
   const mesPredominante = [...contagemMes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  return { lidas: tarefas.length, novas, atualizadas, ignoradas, duplicadasNoArquivo, mesPredominante, mesCompetencia };
+  const cacheAtualizado = importacaoGestta ? await aplicarImportacaoNoCache(removidos, gravar) : false;
+  // Registro no log de atividade (sem bloquear a importação se falhar).
+  const origemImportada = tarefas[0]?.origem ?? "gestta";
+  const mesesDoArquivo = [...new Set(tarefas.map((t) => t.vencimento?.slice(0, 7)).filter((m): m is string => !!m))].sort();
+  void registrarLog({
+    acao: "importado",
+    entidade: "tarefas",
+    entidadeId: origemImportada,
+    titulo: origemImportada === "gestta" ? "Planilha do Gestta" : `Relatório (${origemImportada})`,
+    detalhe: `${tarefas.length} lidas · ${novas} novas · ${atualizadas} atualizadas · ${removidos.length} removidas`,
+    dados: {
+      origem: origemImportada,
+      lidas: tarefas.length,
+      novas,
+      atualizadas,
+      ignoradas,
+      removidas: removidos.length,
+      duplicadasNoArquivo,
+      meses: mesesDoArquivo,
+      cacheAtualizado,
+    },
+  });
+  return {
+    lidas: tarefas.length,
+    novas,
+    atualizadas,
+    ignoradas,
+    duplicadasNoArquivo,
+    mesPredominante,
+    mesCompetencia,
+    cacheAtualizado,
+  };
 }
 
 /**
@@ -854,6 +969,14 @@ export async function zerarTarefas(mes?: string): Promise<void> {
     const { error } = await cliente.from(TABELA).delete().not("id", "is", null);
     if (error) throw traduzErro(error);
     esquecerTarefas(null);
+    void registrarLog({
+      acao: "excluido",
+      entidade: "tarefas",
+      entidadeId: "todas",
+      titulo: "Zerar tudo (tarefas do Gestta)",
+      detalhe: "Todas as tarefas importadas foram apagadas",
+      dados: { escopo: "todas" },
+    });
     return;
   }
   // Mesmas regras de mês dos cards: cada origem tem o seu critério.
@@ -866,6 +989,14 @@ export async function zerarTarefas(mes?: string): Promise<void> {
     .map((t) => t.id);
   await apagarTarefasPorId(idsDoMes);
   esquecerTarefas(idsDoMes);
+  void registrarLog({
+    acao: "excluido",
+    entidade: "tarefas",
+    entidadeId: mes,
+    titulo: `Zerar mês ${mes}`,
+    detalhe: `${idsDoMes.length} tarefas apagadas da competência ${mes}`,
+    dados: { mes, quantidade: idsDoMes.length },
+  });
 }
 
 /* -------------------------------------------------------------------------- */

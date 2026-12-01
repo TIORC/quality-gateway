@@ -118,16 +118,12 @@ function rotasGerais(session: UserSession): Set<AppRoutePath> {
 }
 
 /**
- * Logs de atividade (adições, edições, movimentações e exclusões): somente o
- * Desenvolvedor do Sistema e o Gestor da Qualidade.
+ * Logs de atividade (entradas, saídas, acessos, importações e exclusões): somente o
+ * Desenvolvedor do Sistema.
  */
 export function podeVerLogs(session: UserSession | null | undefined): boolean {
   if (!session) return false;
-  return (
-    session.nivelAcesso === NIVEL_DESENVOLVEDOR_SISTEMA ||
-    session.nivelAcesso === NIVEL_GESTOR_QUALIDADE ||
-    (session.rotasDeGrupos ?? []).includes("/logs")
-  );
+  return session.nivelAcesso === NIVEL_DESENVOLVEDOR_SISTEMA;
 }
 
 /** Página inicial após o login: o Painel, ou os POPs para quem não tem acesso a ele. */

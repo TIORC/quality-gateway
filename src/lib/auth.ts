@@ -456,6 +456,7 @@ export async function login(
 
     const sessaoFinal = await aplicarGruposNaSessao(client, sessionBase);
     persistirSession(sessaoFinal);
+    registrarAcessoNoLog("entrou", sessaoFinal);
     return { ok: true, session: sessaoFinal };
   } catch {
     return {
@@ -465,8 +466,37 @@ export async function login(
   }
 }
 
+/** Entrada e saída no log de atividade. Não bloqueia o login nem o logout se falhar. */
+function registrarAcessoNoLog(acao: "entrou" | "saiu", sessao: UserSession | null): void {
+  if (!sessao || !lovableCloudConfigurado) return;
+  const ator = sessao.colaboradorId || sessao.id || "";
+  try {
+    void exigirCloud()
+      .from("logs_atividade")
+      .insert({
+        acao,
+        entidade: "sistema",
+        entidade_id: ator,
+        codigo: "",
+        titulo: acao === "entrou" ? "Entrou no sistema" : "Saiu do sistema",
+        detalhe: sessao.nome ?? "",
+        dados: {},
+        ator_id: ator,
+        ator_nome: sessao.nome ?? "",
+        ator_email: sessao.email ?? "",
+      })
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+  } catch {
+    // Log indisponível: segue normalmente.
+  }
+}
+
 export function logout(): void {
   if (typeof window === "undefined") return;
+  registrarAcessoNoLog("saiu", getSession());
   window.localStorage.removeItem(SESSION_KEY);
 }
 

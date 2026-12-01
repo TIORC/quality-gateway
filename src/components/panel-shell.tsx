@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
+import { registrarLog } from "@/lib/logs-atividade";
 import {
   createContext,
   useContext,
@@ -103,6 +104,19 @@ export function PanelShell({ children, wide = false }: PanelShellProps) {
       window.removeEventListener(EVENTO_RETORNO_VISTO, recontar);
     };
   }, [session]);
+
+  // Log de atividade: uma linha cada vez que alguém abre uma página do painel.
+  const temSessao = Boolean(session);
+  useEffect(() => {
+    if (!temSessao) return;
+    void registrarLog({
+      acao: "acessou",
+      entidade: "sistema",
+      entidadeId: location.pathname,
+      titulo: location.pathname,
+      detalhe: `Acessou ${location.pathname}`,
+    });
+  }, [location.pathname, temSessao]);
 
   // Guarda de acesso: admin, gestor e colaboradores com nível de acesso entram.
   // Antes, re-sincroniza a sessão com o vínculo organizacional atual (troca de

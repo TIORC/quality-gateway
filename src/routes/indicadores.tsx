@@ -2188,14 +2188,17 @@ function ImportadorTarefas({
       );
       setProgresso({ etapa: "Atualizando os números...", valor: 95 });
       setResultado(r);
+      // Importação do Gestta já atualizou a cópia local: não baixa o banco inteiro de novo.
+      const listaLocal = r.cacheAtualizado ? tarefasEmCache() : null;
       aoConcluir(
         r,
-        await carregarTarefas((feitas, total) =>
-          setProgresso({
-            etapa: `Atualizando os números: ${feitas} de ${total} tarefas`,
-            valor: 95 + Math.round((total === 0 ? 1 : feitas / total) * 4),
-          }),
-        ),
+        listaLocal ??
+          (await carregarTarefas((feitas, total) =>
+            setProgresso({
+              etapa: `Atualizando os números: ${feitas} de ${total} tarefas`,
+              valor: 95 + Math.round((total === 0 ? 1 : feitas / total) * 4),
+            }),
+          )),
       );
       setArquivo(null);
       toast.success("Importação concluída.");
