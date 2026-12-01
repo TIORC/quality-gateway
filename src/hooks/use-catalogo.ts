@@ -8,7 +8,10 @@ import {
 } from "@/lib/organizacao";
 
 export interface CatalogoOrganizacional {
+  /** Só colaboradores ativos: quem foi desativado some de todas as listas e seletores. */
   colaboradores: Colaborador[];
+  /** Colaboradores desativados (para ocultar o nome deles em telas que leem nomes de relatórios). */
+  inativos: Colaborador[];
   /** Nomes dos setores cadastrados. */
   setores: string[];
   /** Nomes dos cargos cadastrados (across setores). */
@@ -27,6 +30,7 @@ export interface CatalogoOrganizacional {
 export function useCatalogoOrganizacional(): CatalogoOrganizacional {
   const [estado, setEstado] = useState<CatalogoOrganizacional>({
     colaboradores: [],
+    inativos: [],
     setores: [],
     cargos: [],
     unidades: [],
@@ -45,7 +49,8 @@ export function useCatalogoOrganizacional(): CatalogoOrganizacional {
       .then(([colaboradores, setoresECargos, unidades]) => {
         if (!ativo) return;
         setEstado({
-          colaboradores,
+          colaboradores: colaboradores.filter((c) => c.status !== "Inativo"),
+          inativos: colaboradores.filter((c) => c.status === "Inativo"),
           setores: setoresECargos.map((setor) => setor.nome),
           cargos: setoresECargos.flatMap((setor) => setor.cargos.map((cargo) => cargo.nome)),
           unidades: unidades.map((unidade) => unidade.nome),

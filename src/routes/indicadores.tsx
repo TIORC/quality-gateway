@@ -1144,10 +1144,10 @@ function Indicadores() {
       escopo === "unidade"
         ? tarefas.filter((t) => setorEhDaUnidade(t.departamento, unidadeDoEscopo))
         : tarefas;
-    return [...new Set(fonte.map((t) => t.responsavel).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b, "pt-BR"),
-    );
-  }, [tarefas, membrosDoSetor, escopo, unidadeDoEscopo]);
+    return [...new Set(fonte.map((t) => t.responsavel).filter(Boolean))]
+      .filter((nome) => !catalogo.inativos.some((c) => colaboradorCorresponde(nome, c.nome)))
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [tarefas, membrosDoSetor, escopo, unidadeDoEscopo, catalogo.inativos]);
 
   // Colaborador: só a seção "Por Colaborador", já com o próprio nome selecionado.
   const soProprio = escopo === "proprio";

@@ -197,7 +197,10 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
   // Líder de setor: pessoas dos setores que ele comanda (para o filtro de pessoa).
   const setoresDoLider = setoresLiderados(session);
   const colaboradoresDaEquipe = useAsync(
-    () => (setoresDoLider.length > 0 ? carregarColaboradores() : Promise.resolve([])),
+    () =>
+      setoresDoLider.length > 0
+        ? carregarColaboradores().then((lista) => lista.filter((c) => c.status !== "Inativo"))
+        : Promise.resolve([]),
     [refreshToken, setoresDoLider.join("|")],
   );
   // Escopo dos filtros de pessoa e setor (ver filtros-ocorrencias.tsx).

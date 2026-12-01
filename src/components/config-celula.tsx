@@ -40,7 +40,10 @@ const CORES_CELULA = [
 ];
 
 /** Aba "Célula": lista as células gravadas no banco e abre o modal de cadastro e edição. */
-export function CelulaTab({ setores, colaboradores }: CelulaTabProps) {
+export function CelulaTab({ setores, colaboradores: todosColaboradores }: CelulaTabProps) {
+  // Desativado sai das células: não aparece para escolher nem entra na contagem.
+  const colaboradores = todosColaboradores.filter((c) => c.status !== "Inativo");
+  const idsAtivos = new Set(colaboradores.map((c) => c.id));
   const [celulas, setCelulas] = useState<Celula[]>([]);
   const [carregando, setCarregando] = useState(true);
   /** "nova" abre o cadastro; uma célula abre a edição; `null` = fechado. */
@@ -146,7 +149,7 @@ export function CelulaTab({ setores, colaboradores }: CelulaTabProps) {
               <div className="relative min-w-0">
                 <p className="text-sm font-semibold">{celula.nome}</p>
                 <p className="mt-1 text-xs text-white/80">
-                  {nomeDoSetor(celula.setorId)} · {celula.colaboradorIds.length} colaborador(es)
+                  {nomeDoSetor(celula.setorId)} · {celula.colaboradorIds.filter((id) => idsAtivos.has(id)).length} colaborador(es)
                 </p>
               </div>
               <div className="relative flex shrink-0 gap-1">
@@ -218,7 +221,9 @@ interface CelulaDialogProps extends CelulaTabProps {
 function CelulaDialog({ celula, setores, colaboradores, onFechar, onSalvo }: CelulaDialogProps) {
   const [nome, setNome] = useState(celula?.nome ?? "");
   const [setorId, setSetorId] = useState(celula?.setorId ?? "");
-  const [selecionados, setSelecionados] = useState<string[]>(celula?.colaboradorIds ?? []);
+  const [selecionados, setSelecionados] = useState<string[]>(
+    (celula?.colaboradorIds ?? []).filter((id) => colaboradores.some((c) => c.id === id)),
+  );
   const [busca, setBusca] = useState("");
   const [salvando, setSalvando] = useState(false);
 

@@ -1053,10 +1053,18 @@ function ColaboradoresTab({
                       <td className="px-4 py-3 align-middle">
                         <span
                           className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                            temLogin ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#F1F5F9] text-[#64748B]"
+                            colaborador.status === "Inativo"
+                              ? "bg-[#FEE2E2] text-[#B91C1C]"
+                              : temLogin
+                                ? "bg-[#DCFCE7] text-[#166534]"
+                                : "bg-[#F1F5F9] text-[#64748B]"
                           }`}
                         >
-                          {temLogin ? "Tem login" : "Sem login"}
+                          {colaborador.status === "Inativo"
+                            ? "Desativado"
+                            : temLogin
+                              ? "Tem login"
+                              : "Sem login"}
                         </span>
                       </td>
                       <td className="hidden px-4 py-3 align-middle xl:table-cell">
