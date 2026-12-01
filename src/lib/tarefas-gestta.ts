@@ -423,6 +423,35 @@ function mesmoInstante(a: string | null, b: string | null): boolean {
   return Number.isNaN(na) || Number.isNaN(nb) ? a === b : na === nb;
 }
 
+/**
+ * O banco devolve no máximo 1000 linhas por pedido. Para ir mais rápido, a carga completa
+ * divide a tabela em faixas pelo primeiro caractere do Id e baixa várias faixas ao mesmo tempo.
+ * As faixas cobrem todos os Ids (inclusive os que começam fora de 0-9 e a-f).
+ */
+const LIMITE_PARALELO = 6;
+const FAIXAS_DE_ID: [string | null, string | null][] = (() => {
+  // Limites em ordem: entre dois limites consecutivos fica uma faixa; antes do primeiro e depois do último, também.
+  const limites = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", "a", "b", "c", "d", "e", "f", "g"];
+  const faixas: [string | null, string | null][] = [[null, limites[0]!]];
+  for (let i = 0; i < limites.length - 1; i++) faixas.push([limites[i]!, limites[i + 1]!]);
+  faixas.push([limites[limites.length - 1]!, null]);
+  return faixas;
+})();
+
+/** Roda as tarefas com no máximo `limite` ao mesmo tempo, devolvendo os resultados na ordem. */
+async function emParalelo<T>(tarefas: (() => Promise<T>)[], limite: number): Promise<T[]> {
+  const resultados: T[] = new Array(tarefas.length);
+  let proximo = 0;
+  const trabalhador = async () => {
+    while (proximo < tarefas.length) {
+      const i = proximo++;
+      resultados[i] = await tarefas[i]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limite, tarefas.length) }, trabalhador));
+  return resultados;
+}
+
 /** Todas as tarefas: usa o cache local e só baixa o que mudou; carga completa quando necessário. */
 export async function carregarTarefas(
   aoProgredir?: (carregadas: number, total: number) => void,
@@ -449,10 +478,16 @@ export async function carregarTarefas(
   // tabela inteira), que estourava o tempo do banco e dava erro 500.
   let carregadas = 0;
   aoProgredir?.(0, resumo.total);
-  const todas = await buscarFaixa(null, null, null, (n) => {
-    carregadas += n;
-    aoProgredir?.(carregadas, resumo.total);
-  });
+  const partes = await emParalelo(
+    FAIXAS_DE_ID.map(([inicio, fim]) => () =>
+      buscarFaixa(inicio, fim, null, (n) => {
+        carregadas += n;
+        aoProgredir?.(carregadas, resumo.total);
+      }),
+    ),
+    LIMITE_PARALELO,
+  );
+  const todas = partes.flat();
   cacheTarefas = todas.map(linhaParaTarefa);
   ultimaSync = resumo.ultima;
   void gravarCacheLocal({ tarefas: cacheTarefas, ultima: ultimaSync });

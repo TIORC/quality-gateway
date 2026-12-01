@@ -135,7 +135,7 @@ const SECOES_INDICADORES: { valor: SecaoIndicadores; rotulo: string; icone: type
   { valor: "importar", rotulo: "Importar", icone: Upload },
 ];
 
-function cardsDeTarefas(m: MetricasTarefas): {
+function cardsDeTarefas(m: MetricasTarefas, orientacoes = 0): {
   chave: ChaveIndicador;
   label: string;
   valor: string;
@@ -144,7 +144,7 @@ function cardsDeTarefas(m: MetricasTarefas): {
 }[] {
   const p = (n: number) => pct(n, m.total);
   return [
-    { chave: "total", label: "Total de tarefas", valor: String(m.total), cor: "#1F2937", rodape: "competência no mês" },
+    { chave: "total", label: "Total de tarefas", valor: String(m.total), cor: "#1F2937", rodape: orientacoes > 0 ? `competência no mês + ${orientacoes} orientações = ${m.total + orientacoes}` : "competência no mês" },
     { chave: "noPrazo", label: "% concluídas no prazo", valor: p(m.noPrazo), cor: "#059669", rodape: `${m.noPrazo} tarefas` },
     { chave: "foraDoPrazo", label: "% concluídas fora do prazo", valor: p(m.foraDoPrazo), cor: "#D97706", rodape: `${m.foraDoPrazo} tarefas` },
     { chave: "impedimento", label: "% em impedimento", valor: p(m.impedimento), cor: "#D97706", rodape: `${m.impedimento} tarefas` },
@@ -170,16 +170,18 @@ function CardsTarefas({
   metricas,
   tarefas,
   mes,
+  orientacoes,
 }: {
   metricas: MetricasTarefas;
   tarefas: TarefaGestta[];
   mes: string;
+  orientacoes: number;
 }) {
   const [aberto, setAberto] = useState<{ chave: ChaveIndicador; label: string } | null>(null);
   return (
     <>
       <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cardsDeTarefas(metricas).map((c) => (
+        {cardsDeTarefas(metricas, orientacoes).map((c) => (
           <button
             key={c.label}
             type="button"
@@ -756,12 +758,15 @@ function Indicadores() {
     // "Fiscal" e "Fiscal Maracás" são o mesmo setor (unificarSetor); Jaguaquara segue separado.
     nomes.add("Fiscal Jaguaquara");
     nomes.add("Fiscal Maracás");
-    // "Orientação ao Cliente" é tipo de tarefa, não setor: não entra na lista.
+    // "Orientação ao Cliente" entra para quem vê todos os setores: escolhida, mostra as orientações
+    // do período; em cada setor, as orientações feitas por quem é do setor.
+    if (escopo === "todos" || escopo === "unidade") nomes.add("Orientação ao Cliente");
     const liderados = new Set(
       setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))),
     );
-    const lista = [...nomes]
-      .filter((nome) => normalizarSetor(nome) !== "orientacao ao cliente")
+    // Um nome por setor: variações de maiúsculas e acentos (ex.: "Analise Geral" e "ANALISE GERAL") viram uma só linha.
+    const lista = [...new Map([...nomes].map((nome) => [normalizarSetor(nome), nome] as const)).values()]
+      .filter((nome) => escopo !== "setor" || normalizarSetor(nome) !== "orientacao ao cliente")
       // Diretoria: só os setores da própria unidade.
       .filter((nome) => escopo !== "unidade" || setorEhDaUnidade(nome, unidadeDoEscopo))
       // Líder de setor: só os setores que ele lidera.
@@ -800,7 +805,8 @@ function Indicadores() {
     if (escopo === "todos" || escopo === "unidade") return null;
     if (escopo === "setor") {
       const nomes = setoresSessao.split("|").filter(Boolean).map((s) => unificarSetor(s));
-      return { departamentos: [...new Set(nomes)] };
+      // Inclui "Orientação ao Cliente": o Registro de Orientação do setor vem dessas tarefas, feitas por quem é do setor.
+      return { departamentos: [...new Set([...nomes, "Orientação ao Cliente"])] };
     }
     return { responsaveis: nomeSessao ? [nomeSessao] : [] };
   }, [escopo, setoresSessao, nomeSessao]);
@@ -924,7 +930,7 @@ function Indicadores() {
       secao: SECOES_INDICADORES.find((s) => s.valor === secao)?.rotulo ?? "",
       competencia: rotuloMesLongo(mesEscolhido),
       filtro,
-      cartoes: cardsDeTarefas(metricasTarefas).map((c) => ({
+      cartoes: cardsDeTarefas(metricasTarefas, orientacoesNoMes).map((c) => ({
         label: c.label,
         valor: c.valor,
         cor: c.cor,
@@ -1008,11 +1014,18 @@ function Indicadores() {
       const setores = new Set(setoresDoEscopo.split("|").filter(Boolean).map((s) => normalizarSetor(unificarSetor(s))));
       // Na aba Por Setor, o seletor (já no setor do líder) restringe as tarefas.
       const setorAlvo = secao === "por-setor" && setorFiltro !== "todos" ? normalizarSetor(setorFiltro) : "";
-      return tarefasMes.filter(
-        (t) =>
-          setores.has(normalizarSetor(t.departamento)) &&
-          (!setorAlvo || normalizarSetor(t.departamento) === setorAlvo),
+      // Orientações ao cliente feitas por quem é do setor (mesma regra da visão geral).
+      const nomesSetores = setoresDoEscopo.split("|").filter(Boolean).map((s) => unificarSetor(s));
+      const membros = catalogo.colaboradores.filter((c) =>
+        nomesSetores.some((s) => colaboradorEstaNoSetor(c, s)),
       );
+      return tarefasMes.filter((t) => {
+        const dep = normalizarSetor(t.departamento);
+        if (dep === "orientacao ao cliente") {
+          return membros.some((m) => colaboradorCorresponde(t.responsavel, m.nome));
+        }
+        return setores.has(dep) && (!setorAlvo || dep === setorAlvo);
+      });
     }
     if (escopo === "proprio") {
       const eu = sessao?.nome ?? "";
@@ -1023,7 +1036,7 @@ function Indicadores() {
       const membros = catalogo.colaboradores.filter((c) => colaboradorEstaNoSetor(c, setorFiltro));
       return tarefasDoEscopo.filter(
         (t) =>
-          t.departamento === setorFiltro ||
+          normalizarSetor(t.departamento) === normalizarSetor(setorFiltro) ||
           (normalizarSetor(t.departamento) === "orientacao ao cliente" &&
             membros.some((m) => colaboradorCorresponde(t.responsavel, m.nome))),
       );
@@ -1135,7 +1148,9 @@ function Indicadores() {
 
   const setorDaSessao = normalizarSetor(unificarSetor(sessao?.setor ?? ""));
   const listaVisaoGeral =
-    setorFiltro === "todos" ? ativos : ativos.filter((i) => i.setor === setorFiltro);
+    setorFiltro === "todos"
+      ? ativos
+      : ativos.filter((i) => normalizarSetor(i.setor) === normalizarSetor(setorFiltro));
   const listaMeuSetor = ativos.filter(
     (i) => setorDaSessao !== "" && normalizarSetor(i.setor) === setorDaSessao,
   );
@@ -1271,7 +1286,9 @@ function Indicadores() {
           aria-label="Seções de indicadores"
           className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E0EA] bg-white p-1.5"
         >
-          {SECOES_INDICADORES.filter((s) => !soProprio || s.valor === "por-colaborador").map((s) => {
+          {SECOES_INDICADORES.filter(
+            (s) => (!soProprio || s.valor === "por-colaborador") && (s.valor !== "importar" || podeGerenciar),
+          ).map((s) => {
             const Icone = s.icone;
             const ativa = secao === s.valor;
             return (
@@ -1483,7 +1500,7 @@ function Indicadores() {
           carregando={zerando}
           onConfirmar={() => void confirmarZerar()}
         />
-        <CardsTarefas metricas={metricasTarefas} tarefas={tarefasFiltradas} mes={mesEscolhido} />
+        <CardsTarefas metricas={metricasTarefas} tarefas={tarefasFiltradas} mes={mesEscolhido} orientacoes={orientacoesNoMes} />
         {mostrarAtendimentos ? (
           <section className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <button
@@ -1539,7 +1556,7 @@ function Indicadores() {
           </section>
         ) : null}
         <DetalheTarefasSheet
-          aberto={orientacaoAberta ? { chave: "total", label: "Registro de Orientação" } : null}
+          aberto={orientacaoAberta ? { chave: "orientacao", label: "Registro de Orientação" } : null}
           tarefas={tarefasOrientacao}
           mes={mesEscolhido}
           onFechar={() => setOrientacaoAberta(false)}
@@ -1610,7 +1627,7 @@ function Indicadores() {
             <OcorrenciasIndicadores />
           </TabsContent>
         </Tabs>
-        ) : secao === "importar" ? (
+        ) : secao === "importar" && podeGerenciar ? (
           <div className="space-y-6">
             <ImportadorTarefas
               controle={controleImport[0]}
