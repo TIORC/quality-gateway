@@ -1,4 +1,4 @@
-import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -187,6 +187,7 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
   // Ocorrência pedida na URL (clique numa notificação): abre o detalhe uma única vez.
   const abrirPedido = (useSearch({ strict: false }) as { abrir?: string }).abrir;
   const abriuPedidoRef = useRef<string | null>(null);
+  const navegar = useNavigate();
 
   const tipos = useAsync(listarTipos, [refreshToken]);
   const ocorrencias = useAsync(listarOcorrencias, [refreshToken]);
@@ -230,6 +231,18 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
     if (!alvo) return;
     abriuPedidoRef.current = abrirPedido;
     setOcorrenciaSelecionada(alvo);
+    // Vindo de uma notificação: rola até o Parecer dos Líderes (o detalhe carrega aos poucos).
+    let tentativas = 0;
+    const rolar = window.setInterval(() => {
+      tentativas += 1;
+      const el = document.getElementById("parecer-lideres");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        window.clearInterval(rolar);
+      } else if (tentativas >= 20) {
+        window.clearInterval(rolar);
+      }
+    }, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrirPedido, lista]);
 
@@ -592,7 +605,12 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
 
       <DetalheOcorrenciaDialog
         aberto={!!ocorrenciaSelecionada}
-        onClose={() => setOcorrenciaSelecionada(null)}
+        onClose={() => {
+          setOcorrenciaSelecionada(null);
+          // Limpa o pedido da URL: um novo clique na notificação volta a abrir o detalhe.
+          abriuPedidoRef.current = null;
+          if (abrirPedido) void navegar({ to: "/ocorrencias", search: { abrir: undefined } });
+        }}
         ocorrencia={ocorrenciaSelecionada}
         onAlterada={() => recarregar()}
         aoImprimir={

@@ -95,7 +95,7 @@ export function ParecerQualidadeJulgamento({
   if (!podeEscrever && visiveis.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-[#D9E0EA] bg-white p-4 shadow-sm">
+    <section id="parecer-lideres" className="rounded-2xl border border-[#D9E0EA] bg-white p-4 shadow-sm">
       <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
         {nomeParecer}
       </h3>

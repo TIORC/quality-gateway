@@ -183,7 +183,7 @@ export const TIPO_CAMPO_LABELS: Record<TipoCampo, string> = {
   lista: "Lista suspensa",
   arquivo: "Upload de arquivo",
   assinatura: "Assinatura",
-  responsavel: "Setor/Responsável",
+  responsavel: "Responsável",
   checkbox: "Confirmação (sim/não)",
   moeda: "Valor em reais",
   escala: "Escala de 1 a 5",
