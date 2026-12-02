@@ -16,6 +16,7 @@ import { traduzErro } from "@/lib/organizacao";
 import {
   LIMITE_PARECER_QUALIDADE_JULGAMENTO,
   pareceresQualidadeJulgamentoDe,
+  ehTipoNaoConformidade,
   type Ocorrencia,
   type ParecerQualidadeJulgamento,
 } from "@/lib/ocorrencias";
@@ -46,6 +47,9 @@ export function ParecerQualidadeJulgamento({
   editavel,
   onSalvo,
 }: ParecerJulgamentoProps) {
+  // Na Não Conformidade a etapa é a "Validação dos Líderes".
+  const ehNc = ehTipoNaoConformidade({ nome: o.tipoNome });
+  const nomeParecer = ehNc ? "Parecer dos Líderes" : "Parecer de Julgamento";
   const todos = pareceresQualidadeJulgamentoDe(o);
   const visiveis = pareceresVisiveis(session, todos);
   const podeEscrever =
@@ -63,7 +67,7 @@ export function ParecerQualidadeJulgamento({
     try {
       await salvarParecerQualidadeJulgamento(o, texto, session);
       setTexto("");
-      toast.success("Parecer de julgamento publicado.");
+      toast.success(`${nomeParecer} publicado.`);
       await onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -78,7 +82,7 @@ export function ParecerQualidadeJulgamento({
     try {
       await excluirParecerQualidadeJulgamento(o, paraExcluir.id, session);
       setParaExcluir(null);
-      toast.success("Parecer de julgamento excluído.");
+      toast.success(`${nomeParecer} excluído.`);
       await onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -93,11 +97,11 @@ export function ParecerQualidadeJulgamento({
   return (
     <section className="rounded-2xl border border-[#D9E0EA] bg-white p-4 shadow-sm">
       <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-        Parecer de Julgamento
+        {nomeParecer}
       </h3>
       <p className="mt-1 text-[13px] text-[#64748B]">
         {veTodos
-          ? "Pareceres de todos os envolvidos no julgamento. Ficam anexados ao documento da ocorrência."
+          ? `Pareceres de todos os envolvidos ${ehNc ? "na validação" : "no julgamento"}. Ficam anexados ao documento da ocorrência.`
           : "Você vê somente o seu parecer. Ele fica anexado ao documento da ocorrência."}
       </p>
 
@@ -141,7 +145,7 @@ export function ParecerQualidadeJulgamento({
           <Textarea
             className="min-h-[120px]"
             maxLength={LIMITE_PARECER_QUALIDADE_JULGAMENTO}
-            placeholder="Escreva o seu parecer de julgamento…"
+            placeholder={ehNc ? "Escreva o seu parecer…" : "Escreva o seu parecer de julgamento…"}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
           />

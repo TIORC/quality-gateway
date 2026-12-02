@@ -32,6 +32,7 @@ import {
   LIMITE_TEXTO_OCORRENCIA,
   type ResultadoEficacia,
   nomeEtapaDoFluxo,
+  NOME_ETAPA_VALIDACAO_NC,
   nomeEtapaDoTipo,
   ocorrenciaAtrasada,
   ordenarSubetapas,
@@ -1023,13 +1024,29 @@ export async function salvarParecerQualidadeJulgamento(
       const email = o.donoQualidadeEmail.trim().toLowerCase();
       if (!destinos.has(email)) destinos.set(email, o.donoQualidadeNome || email);
     }
+    // Não Conformidade ("Validação dos Líderes"): também avisa os líderes marcados como participantes.
+    const ehNc = ehTipoNaoConformidade({ nome: o.tipoNome });
+    if (ehNc) {
+      for (const p of participantesJulgamentoDe(o)) {
+        const email = (
+          p.email || colaboradores.find((c) => c.id === p.id)?.email || ""
+        )
+          .trim()
+          .toLowerCase();
+        if (email && !destinos.has(email)) destinos.set(email, p.nome);
+      }
+    }
     destinos.delete(emailAutor);
     await notificar(
       [...destinos.entries()].map(([email, nome]) => ({
         email,
         nome,
-        titulo: `Novo parecer de julgamento na ocorrência ${o.numero}`,
-        mensagem: `${autor.autor_nome} publicou um parecer · ${o.titulo}`,
+        titulo: ehNc
+          ? `Parecer dos Líderes na ocorrência ${o.numero}`
+          : `Novo parecer de julgamento na ocorrência ${o.numero}`,
+        mensagem: ehNc
+          ? `${autor.autor_nome} interagiu na ${o.titulo} etapa ${NOME_ETAPA_VALIDACAO_NC}! Vá conferir!!`
+          : `${autor.autor_nome} publicou um parecer · ${o.titulo}`,
       })),
       autor,
       loja,

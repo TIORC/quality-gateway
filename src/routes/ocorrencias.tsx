@@ -90,6 +90,7 @@ import {
   tipoTemJulgamento,
   SETOR_RESPONSAVEL_OCORRENCIAS,
   ehTipoNaoConformidade,
+  ehTipoPesquisaSatisfacao,
   etapasDoTipo,
   PRAZOS_EFICACIA,
   ETAPA_RETORNO_CLIENTE,
@@ -114,6 +115,11 @@ import {
   type TipoOcorrencia,
 } from "@/lib/ocorrencias";
 import { getSession } from "@/lib/auth";
+import {
+  listarReclamacoesPesquisas,
+  MEDIA_MINIMA_SATISFACAO,
+  type ReclamacaoPesquisa,
+} from "@/lib/pesquisas-satisfacao";
 import { NIVEL_LIDER_SETOR, normalizarSetor } from "@/lib/niveis-acesso";
 import { Paginacao, usePaginacao } from "@/components/paginacao";
 import {
@@ -1241,6 +1247,7 @@ function AberturaOcorrencia({
   // Um cartão por tipo ativo cadastrado em "Configurar", na ordem definida lá.
   const cartoes = tipos
     .filter((t) => t.ativo)
+    .filter((t) => !ehTipoPesquisaSatisfacao(t) || ehUsuarioDaQualidade(getSession()))
     .sort((a, b) => {
       // Hierarquia: Reclamação de Cliente e Não Conformidade vêm primeiro.
       const peso = (t: typeof a) => {
@@ -1350,6 +1357,65 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
+/** Reclamações das pesquisas de satisfação (média abaixo de 8): empresa, nota e descrição. */
+function ReclamacoesPesquisa() {
+  const [itens, setItens] = useState<ReclamacaoPesquisa[] | null>(null);
+  const [erro, setErro] = useState("");
+
+  useEffect(() => {
+    let ativo = true;
+    listarReclamacoesPesquisas()
+      .then((r) => ativo && setItens(r))
+      .catch((e) => ativo && setErro(traduzErro(e).message));
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  if (erro) {
+    return <p className="py-6 text-center text-[13px] text-[#B91C1C]">{erro}</p>;
+  }
+  if (!itens) {
+    return (
+      <p className="py-10 text-center text-sm text-[#64748B]">Carregando reclamações…</p>
+    );
+  }
+  if (itens.length === 0) {
+    return (
+      <p className="rounded-lg border border-[#E9EEF5] bg-[#F8FAFC] px-4 py-8 text-center text-[13px] text-[#64748B]">
+        Nenhuma pesquisa com média abaixo de {MEDIA_MINIMA_SATISFACAO}.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-[12px] text-[#64748B]">
+        {itens.length} {itens.length === 1 ? "reclamação" : "reclamações"} com média abaixo de{" "}
+        {MEDIA_MINIMA_SATISFACAO}.
+      </p>
+      <div className="hidden grid-cols-[minmax(0,1.2fr)_70px_minmax(0,3fr)] gap-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#64748B] md:grid">
+        <span>Empresa</span>
+        <span>Nota</span>
+        <span>Descrição da reclamação</span>
+      </div>
+      {itens.map((r) => (
+        <div
+          key={r.id}
+          className="grid gap-1 rounded-lg border border-[#D9E0EA] bg-[#F8FAFC] px-3 py-2.5 text-[#1F2937] md:grid-cols-[minmax(0,1.2fr)_70px_minmax(0,3fr)] md:items-start md:gap-3"
+        >
+          <span className="break-words text-[13px] font-semibold">{r.empresa || "—"}</span>
+          <span className="text-[13px] font-bold text-[#B91C1C]">
+            {r.nota.toLocaleString("pt-BR", { minimumFractionDigits: 1 })}
+          </span>
+          <span className="whitespace-pre-wrap break-words text-[13px] text-[#334155]">
+            {r.descricao?.trim() || "Sem descrição"}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface AbrirOcorrenciaDialogProps {
   aberto: boolean;
   tipos: TipoOcorrencia[];
@@ -1362,7 +1428,7 @@ interface AbrirOcorrenciaDialogProps {
 
 function AbrirOcorrenciaDialog({
   aberto,
-  tipos,
+  tipos: todosOsTipos,
   tipoInicialId,
   onFechar,
   onCriado,
@@ -1370,6 +1436,10 @@ function AbrirOcorrenciaDialog({
 }: AbrirOcorrenciaDialogProps) {
   const sessaoCtx = usePanelSession();
   const session = getSession() ?? sessaoCtx;
+  // "Pesquisa de Satisfação do Cliente" aparece unicamente para a Qualidade.
+  const tipos = todosOsTipos.filter(
+    (t) => !ehTipoPesquisaSatisfacao(t) || ehUsuarioDaQualidade(session),
+  );
   const catalogo = useCatalogoOrganizacional();
   const [etapa, setEtapa] = useState<"tipo" | "formulario">("tipo");
   const [tipoId, setTipoId] = useState<string | null>(null);
@@ -1626,7 +1696,9 @@ function AbrirOcorrenciaDialog({
                 </div>
               )}
 
-              {carregandoForm ? (
+              {ehTipoPesquisaSatisfacao(tipo) ? (
+                <ReclamacoesPesquisa />
+              ) : carregandoForm ? (
                 <div className="flex items-center justify-center py-10 text-sm text-[#64748B]">
                   Carregando formulário…
                 </div>
@@ -1693,12 +1765,12 @@ function AbrirOcorrenciaDialog({
           <Button type="button" variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          {etapa === "formulario" && !usaAberturaFixa && totalTelas > 1 && telaAtual > 0 && (
+          {ehTipoPesquisaSatisfacao(tipo) ? null : etapa === "formulario" && !usaAberturaFixa && totalTelas > 1 && telaAtual > 0 && (
             <Button type="button" variant="outline" onClick={() => setTelaAtual((t) => t - 1)}>
               Anterior
             </Button>
           )}
-          {etapa === "formulario" && !usaAberturaFixa && telaAtual < totalTelas - 1 ? (
+          {ehTipoPesquisaSatisfacao(tipo) ? null : etapa === "formulario" && !usaAberturaFixa && telaAtual < totalTelas - 1 ? (
             <Button
               type="button"
               disabled={carregandoForm}

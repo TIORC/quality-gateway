@@ -324,8 +324,15 @@ export function etapasDoTipo(
   if (tipoEhErroOperacional(tipo)) {
     etapas = etapas.filter((e) => ETAPAS_ERRO_OPERACIONAL.includes(e.id));
   }
+  if (ehTipoNaoConformidade(tipo)) {
+    // Na Não Conformidade a etapa não é um julgamento: chama-se Validação dos Líderes.
+    return etapas.map((e) => (e.id === "julgamento" ? { ...e, nome: NOME_ETAPA_VALIDACAO_NC } : e));
+  }
   return tipoTemJulgamento(tipo) ? etapas : etapas.filter((e) => e.id !== "julgamento");
 }
+
+/** Nome da etapa interna "julgamento" quando o tipo é Não Conformidade. */
+export const NOME_ETAPA_VALIDACAO_NC = "Validação dos Líderes";
 
 export function nomeEtapaDoTipo(tipo: { etapas?: EtapaTipo[] } | null | undefined, id: string) {
   return etapasDoTipo(tipo).find((e) => e.id === id)?.nome ?? MACRO_ETAPA_LABELS[id] ?? id;
@@ -457,6 +464,9 @@ export function fluxoDoTipo(
   tipo: { nome?: string } | null | undefined,
   fluxo: MacroFluxo[],
 ): MacroFluxo[] {
+  if (ehTipoNaoConformidade(tipo)) {
+    return fluxo.map((e) => (e.macro === "julgamento" ? { ...e, nome: NOME_ETAPA_VALIDACAO_NC } : e));
+  }
   if (!tipoEhErroOperacional(tipo)) return fluxo;
   return fluxo.filter((e) => ETAPAS_ERRO_OPERACIONAL.includes(e.macro));
 }
@@ -510,7 +520,7 @@ export type ResultadoEficacia = "eficaz" | "nao_eficaz" | "impedida";
  * formulário publicado no Form Builder.
  */
 export function ehTipoNaoConformidade(
-  tipo: Pick<TipoOcorrencia, "nome"> | null | undefined,
+  tipo: { nome?: string } | null | undefined,
 ): boolean {
   const normalizado = (tipo?.nome ?? "")
     .toLowerCase()
@@ -518,6 +528,20 @@ export function ehTipoNaoConformidade(
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[\s_-]+/g, " ");
   return normalizado.includes("nao conformidade");
+}
+
+/**
+ * O tipo "Pesquisa de Satisfação do Cliente" não abre formulário: lista as
+ * reclamações das pesquisas de satisfação (média abaixo de 8). Só a Qualidade vê.
+ */
+export function ehTipoPesquisaSatisfacao(
+  tipo: Pick<TipoOcorrencia, "nome"> | null | undefined,
+): boolean {
+  const normalizado = (tipo?.nome ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+  return normalizado.includes("pesquisa de satisfacao");
 }
 
 export interface AvaliacaoEficacia {
