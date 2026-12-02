@@ -1285,6 +1285,86 @@ export async function alterarDataPop(
   });
 }
 
+/** Quem pode voltar um POP da Revisão 02 para a Revisão 01 (Gestor da Qualidade e Desenvolvedor). */
+export function podeReverterRevisaoPop(
+  sessao: UserSession | null | undefined,
+  pop: Pick<Pop, "revisao">,
+): boolean {
+  return pop.revisao === 2 && ehLiderancaDaQualidade(sessao);
+}
+
+/**
+ * Volta um POP que está na Revisão 02 para a Revisão 01, como VIGENTE.
+ * Restaura o conteúdo arquivado da Revisão 01 e descarta a Revisão 02.
+ * Restrito ao Gestor da Qualidade e ao Desenvolvedor do Sistema.
+ */
+export async function reverterPopParaRevisao1(id: string): Promise<Pop> {
+  if (!ehLiderancaDaQualidade(getSession())) {
+    throw new Error("Só o Gestor da Qualidade e o Desenvolvedor do Sistema podem reverter a revisão.");
+  }
+  const atual = await buscarPopCloud(id);
+  if (atual.revisao !== 2) throw new Error("Este POP não está na Revisão 02.");
+
+  const client = exigirCloud();
+  const { data: arquivada, error: erroBusca } = await client
+    .from("pop_revisoes")
+    .select("*")
+    .eq("pop_id", id)
+    .eq("revisao", 1)
+    .maybeSingle();
+  if (erroBusca) throw traduzErro(erroBusca);
+  if (!arquivada) throw new Error("A Revisão 01 não foi encontrada no histórico deste POP.");
+
+  // Preserva a Revisão 02 no histórico (só será substituída se surgir uma nova Revisão 02).
+  await arquivarRevisao(atual, autorDaSessao());
+
+  const c = revisaoDoRow(arquivada).conteudo;
+  const anexo = c.anexo ?? null;
+  const atualizacao: PopInsert = {
+    status: STATUS_POP.VIGENTE,
+    revisao: 1,
+    data_revisao: arquivada.data_revisao,
+    observacao_revisao: arquivada.observacao || "Versão inicial do procedimento.",
+    titulo: c.titulo ?? atual.titulo,
+    objetivo: c.objetivo ?? "",
+    materiais_sistemas: (c.materiais as string | undefined) ?? "",
+    links_relacionados: c.links ?? [],
+    etapas: (c.etapas ?? []) as unknown as NonNullable<PopInsert["etapas"]>,
+    setores_responsaveis: c.setoresResponsaveis ?? atual.setoresResponsaveis,
+    visualizadores: c.visualizadores ?? atual.visualizadores,
+    descricao: (c.descricao as string | undefined) ?? atual.descricao,
+    documentos_gerados: (c.documentosGerados as string | undefined) ?? "",
+    observacoes: (c.observacoes as string | undefined) ?? "",
+    arquivo_path: anexo?.path ?? null,
+    arquivo_nome: anexo?.nome ?? null,
+    arquivo_tipo: anexo?.tipo ?? null,
+    arquivo_tamanho: anexo?.tamanho ?? null,
+  } as PopInsert;
+
+  const { data, error } = await client
+    .from("pops")
+    .update(atualizacao)
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw traduzErro(error);
+  if (!data) throw new Error("POP não encontrado.");
+
+  // A Revisão 01 volta a ser a vigente: sai do histórico de revisões anteriores.
+  await client.from("pop_revisoes").delete().eq("pop_id", id).eq("revisao", 1);
+
+  const revertido = popDoRow(data);
+  await registrarLog({
+    acao: "movimentado",
+    entidade: "pop",
+    entidadeId: revertido.id,
+    codigo: revertido.codigo,
+    titulo: revertido.titulo,
+    detalhe: "POP voltou para a Revisão 01 (vigente); Revisão 02 mantida no histórico",
+  });
+  return revertido;
+}
+
 export async function excluirPop(id: string): Promise<void> {
   if (!podeExcluirDocumentos(getSession())) {
     throw new Error("Você não tem permissão para excluir documentos.");

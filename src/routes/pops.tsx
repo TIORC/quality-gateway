@@ -93,6 +93,8 @@ import {
   aplicarContadores,
   aprovarPopLiderProcesso,
   aprovarPopLiderQualidade,
+  podeReverterRevisaoPop,
+  reverterPopParaRevisao1,
   assinarAnotacoesPop,
   assinarContadoresPops,
   assinarNotificacoes,
@@ -1685,6 +1687,28 @@ function PopDetalhe({ pop, setores, onFechar, onAtualizado }: PopDetalheProps) {
     }
   }
 
+  const [revertendo, setRevertendo] = useState(false);
+  async function reverterRevisao() {
+    if (
+      !window.confirm(
+        "Voltar este POP para a Revisão 01 como VIGENTE? A Revisão 02 ficará guardada no histórico de versões.",
+      )
+    ) {
+      return;
+    }
+    setRevertendo(true);
+    try {
+      const atualizado = await reverterPopParaRevisao1(popExibido.id);
+      setPopExibido((atual) => ({ ...atual, ...atualizado }));
+      toast.success("POP voltou para a Revisão 01 — VIGENTE");
+      onAtualizado();
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível reverter a revisão");
+    } finally {
+      setRevertendo(false);
+    }
+  }
+
   const [leitura, setLeitura] = useState<PopLeitura | null>(null);
   const [todasLeituras, setTodasLeituras] = useState<PopLeitura[]>([]);
   const [sugestoes, setSugestoes] = useState<PopSugestao[]>([]);
@@ -1828,6 +1852,21 @@ function PopDetalhe({ pop, setores, onFechar, onAtualizado }: PopDetalheProps) {
             </Tag>
           ) : null}
         </div>
+
+        {podeReverterRevisaoPop(sessao, popExibido) ? (
+          <div className="mt-3">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={revertendo}
+              onClick={() => void reverterRevisao()}
+            >
+              {revertendo ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Voltar para a Revisão 01 (vigente)
+            </Button>
+          </div>
+        ) : null}
 
         {popExibido.status !== STATUS_POP.VIGENTE ? (
           <div className="mt-4 space-y-2 rounded-xl border border-[#E9EEF5] bg-[#F8FAFC] p-3">
