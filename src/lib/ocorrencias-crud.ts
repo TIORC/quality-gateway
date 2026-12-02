@@ -9,7 +9,7 @@
  * memória, que não grava nada no banco.
  */
 import { getSession, type UserSession } from "@/lib/auth";
-import { traduzErro } from "@/lib/organizacao";
+import { carregarColaboradores, traduzErro } from "@/lib/organizacao";
 import {
   ACOES_ETAPA_LABELS,
   ETAPA_RETORNO_CLIENTE,
@@ -84,6 +84,7 @@ import {
   str,
   type EventoLinha,
 } from "@/lib/ocorrencias-base";
+import { NIVEL_GESTOR_QUALIDADE, normalizarSetor } from "@/lib/niveis-acesso";
 import { lojaSupabase, type LojaOcorrencias } from "@/lib/ocorrencias-loja";
 import {
   podeAlterarSetoresEnvolvidos,
@@ -1004,6 +1005,39 @@ export async function salvarParecerQualidadeJulgamento(
     },
     loja,
   );
+
+  // Avisa no sino quem vê todos os pareceres (Gestor e setor da Qualidade, dono da tratativa).
+  // Os demais só veem o próprio parecer, então não são avisados. Nunca bloqueia a publicação.
+  try {
+    const colaboradores = await carregarColaboradores();
+    const emailAutor = autor.autor_email;
+    const destinos = new Map<string, string>();
+    for (const c of colaboradores) {
+      const email = (c.email ?? "").trim().toLowerCase();
+      if (!email || c.status === "Inativo") continue;
+      const daQualidade =
+        c.nivelAcesso === NIVEL_GESTOR_QUALIDADE || normalizarSetor(c.setor) === "qualidade";
+      if (daQualidade) destinos.set(email, c.nome);
+    }
+    if (o.donoQualidadeEmail) {
+      const email = o.donoQualidadeEmail.trim().toLowerCase();
+      if (!destinos.has(email)) destinos.set(email, o.donoQualidadeNome || email);
+    }
+    destinos.delete(emailAutor);
+    await notificar(
+      [...destinos.entries()].map(([email, nome]) => ({
+        email,
+        nome,
+        titulo: `Novo parecer de julgamento na ocorrência ${o.numero}`,
+        mensagem: `${autor.autor_nome} publicou um parecer · ${o.titulo}`,
+      })),
+      autor,
+      loja,
+      o.id,
+    );
+  } catch {
+    /* notificação é complementar: o parecer já foi salvo */
+  }
 }
 
 /**

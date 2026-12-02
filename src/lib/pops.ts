@@ -891,11 +891,11 @@ export function podeAprovarLiderProcesso(
   const ehLiderDeSetor = sessao.nivelAcesso === NIVEL_LIDER_SETOR;
   if (pop.setorId === "geral") return ehLiderDeSetor || podeAprovarLiderQualidade(sessao);
   if (ehLiderDeSetor) return liderDoSetor(sessao, nomeSetorDoPop);
+  // Gestor da Qualidade aprova a 1ª etapa de qualquer POP (além dos setores que lidera).
+  if (sessao.nivelAcesso === NIVEL_GESTOR_QUALIDADE) return true;
   const alvo = normalizarSetor(nomeSetorDoPop);
   return (
-    sessao.nivelAcesso === NIVEL_GESTOR_QUALIDADE &&
-    !!alvo &&
-    (sessao.setoresLiderados ?? []).some((nome) => normalizarSetor(nome) === alvo)
+    !!alvo && (sessao.setoresLiderados ?? []).some((nome) => normalizarSetor(nome) === alvo)
   );
 }
 
