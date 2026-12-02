@@ -1550,6 +1550,7 @@ export async function salvarParticipantesJulgamento(
   sessao: UserSession | null,
   loja: LojaOcorrencias = lojaSupabase,
 ): Promise<void> {
+  const anteriores = participantesJulgamentoDe(o);
   await loja.atualizarOcorrencia(o.id, {
     respostas: { ...o.respostas, [CHAVE_PARTICIPANTES_JULGAMENTO]: lista },
   });
@@ -1562,6 +1563,38 @@ export async function salvarParticipantesJulgamento(
     comentario: lista.map((p) => `@${p.nome}`).join(", "),
     anexos: [],
   }, loja);
+
+  // Avisa no sino quem acabou de ser marcado com @ (só os novos). Nunca bloqueia o salvamento.
+  try {
+    const jaMarcados = new Set(anteriores.map((p) => p.id));
+    const novos = lista.filter((p) => !jaMarcados.has(p.id));
+    if (novos.length === 0) return;
+    const autor = autorDe(sessao);
+    const colaboradores = await carregarColaboradores();
+    const nomeEtapa = ehTipoNaoConformidade({ nome: o.tipoNome })
+      ? NOME_ETAPA_VALIDACAO_NC
+      : "Julgamento";
+    const destinos = new Map<string, string>();
+    for (const p of novos) {
+      const email = (p.email || colaboradores.find((c) => c.id === p.id)?.email || "")
+        .trim()
+        .toLowerCase();
+      if (email && email !== autor.autor_email) destinos.set(email, p.nome);
+    }
+    await notificar(
+      [...destinos.entries()].map(([email, nome]) => ({
+        email,
+        nome,
+        titulo: `Você foi marcado na ocorrência ${o.numero}`,
+        mensagem: `${autor.autor_nome} marcou você na ${o.titulo} etapa ${nomeEtapa}! Vá conferir!!`,
+      })),
+      autor,
+      loja,
+      o.id,
+    );
+  } catch {
+    /* notificação é complementar: os participantes já foram salvos */
+  }
 }
 
 /** Chaves em `respostas` do checklist "Gerou multa?" da Apuração. */
