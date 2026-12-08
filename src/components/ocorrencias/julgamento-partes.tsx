@@ -66,7 +66,7 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
   return (
     <section className="rounded-xl border border-[#D9E0EA] bg-white p-4">
       <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-        Julgamento — procedência por parte
+        Validação — procedência por parte
       </h3>
       <p className="mt-1 text-[13px] text-[#64748B]">
         Separe a reclamação em partes e marque cada uma como procedente ou não-procedente. O solicitante

@@ -38,7 +38,7 @@ export function ParticipantesJulgamento({ ocorrencia: o, session, colaboradores,
         selecionados.map((c) => ({ id: c.id, nome: c.nome, email: c.email })),
         session,
       );
-      toast.success("Participantes do julgamento salvos.");
+      toast.success("Participantes da Validação salvos.");
       await onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -50,7 +50,7 @@ export function ParticipantesJulgamento({ ocorrencia: o, session, colaboradores,
   return (
     <section className="rounded-xl border border-[#D9E0EA] bg-white p-4">
       <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-        Participantes do julgamento
+        Participantes da Validação
       </h3>
       {editavel ? (
         <div className="mt-3 space-y-3">

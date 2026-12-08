@@ -2303,7 +2303,7 @@ function TipoDialog({
       etapasSalvas = etapasSalvas.filter((e) => e.id !== "julgamento");
     } else if (!julgamentoExistente) {
       const pos = etapasSalvas.findIndex((e) => e.id === "apuracao");
-      const julgamento: EtapaTipo = { id: "julgamento", nome: "Julgamento", slaDias: 5 };
+      const julgamento: EtapaTipo = { id: "julgamento", nome: "Validação com o Líder", slaDias: 5 };
       const idx = pos < 0 ? 0 : pos + 1;
       etapasSalvas = [...etapasSalvas.slice(0, idx), julgamento, ...etapasSalvas.slice(idx)];
     }

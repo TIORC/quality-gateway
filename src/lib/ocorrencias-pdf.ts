@@ -420,7 +420,7 @@ function julgamentoHtml(r: OcorrenciaRelatorio): string {
   // Só os pareceres que quem imprime pode ver (null: a seção não aparece para essa pessoa).
   if (r.pareceresJulgamento) {
     const pareceres = r.pareceresJulgamento;
-    html += `<h4>Parecer de Julgamento</h4>`;
+    html += `<h4>Parecer do(s) Líder(es)</h4>`;
     html += pareceres.length
       ? pareceres
           .map(

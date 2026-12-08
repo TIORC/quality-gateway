@@ -424,6 +424,15 @@ export function CampoFormularioRender(props: CampoRenderProps) {
         />
       )}
 
+      {campo.tipo === "mes" && (
+        <Input
+          type="month"
+          value={typeof valor === "string" ? valor : ""}
+          onChange={(e) => set(e.target.value)}
+          disabled={desabilitado}
+        />
+      )}
+
       {campo.tipo === "select" && (
         <div className="space-y-2">
           {(campo.opcoes ?? []).map((op) => (

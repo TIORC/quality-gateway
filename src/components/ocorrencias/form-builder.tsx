@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   AlignLeft,
   CalendarDays,
+  CalendarRange,
   Check,
   CheckSquare,
   ChevronDown,
@@ -48,6 +49,7 @@ const ICONE_TIPO_PERGUNTA: Record<TipoCampo, typeof Plus> = {
   textarea: AlignLeft,
   numero: Hash,
   data: CalendarDays,
+  mes: CalendarRange,
   select: CircleDot,
   multi: CheckSquare,
   lista: ChevronDown,

@@ -486,6 +486,10 @@ function PesquisasDeSatisfacao() {
                         <FileText className="mr-2 h-4 w-4" />
                         PDF
                       </Button>
+                      <Button variant="outline" size="sm" onClick={() => void exportarRespostasEmExcel(modelo)}>
+                        <FileSpreadsheet className="mr-2 h-4 w-4" />
+                        Excel
+                      </Button>
                     </div>
                   </div>
                   {aberto && (
