@@ -1145,6 +1145,21 @@ function ListaOcorrencias({
                         {origemAuditoria}
                       </span>
                     ) : null}
+                    {o.status === "encerrada" &&
+                    o.procedencia === "pendente" &&
+                    String(o.respostas["procedencia_planilha"] ?? "").trim() !== "" ? (
+                      // Encerrada sem julgamento no sistema: mostra a procedência da planilha.
+                      <span
+                        className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        style={
+                          /improced/i.test(String(o.respostas["procedencia_planilha"]))
+                            ? { backgroundColor: "#FDECEE", color: "#991A1A" }
+                            : { backgroundColor: "#ECFDF5", color: "#065F46" }
+                        }
+                      >
+                        {String(o.respostas["procedencia_planilha"])}
+                      </span>
+                    ) : null}
                     {o.procedencia !== "pendente" ? (
                       <span
                         className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"

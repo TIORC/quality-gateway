@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -71,6 +72,9 @@ function diasEntre(a: string, b: string): number {
 function percentual(parte: number, total: number): number {
   return total === 0 ? 0 : Math.round((parte / total) * 100);
 }
+
+/** Textos de teste que não são causas reais (comparados já normalizados). */
+const CAUSAS_DE_TESTE = new Set(["teste", "test", "testes"]);
 
 export function DashboardOcorrencias({
   ocorrencias,
@@ -193,6 +197,18 @@ export function DashboardOcorrencias({
   const procedentes = julgados.filter((o) => o.procedencia === "procedente").length;
   const parciais = julgados.filter((o) => o.procedencia === "parcialmente_procedente").length;
   const improcedentes = julgados.length - procedentes - parciais;
+  // Clicar no nome da categoria lista as reclamações dela.
+  const [categoriaJulgamento, setCategoriaJulgamento] = useState<
+    "procedente" | "parcialmente_procedente" | "nao_procedente" | null
+  >(null);
+  const listaJulgamento = categoriaJulgamento
+    ? julgados.filter((o) => o.procedencia === categoriaJulgamento)
+    : [];
+  const tituloCategoria: Record<"procedente" | "parcialmente_procedente" | "nao_procedente", string> = {
+    procedente: "Procedentes",
+    parcialmente_procedente: "Parcialmente procedentes",
+    nao_procedente: "Improcedentes",
+  };
 
   // Causas que mais se repetem (causa raiz registrada na apuração).
   const causas = useMemo(() => {
@@ -201,6 +217,8 @@ export function DashboardOcorrencias({
       const texto = causaRaizDaApuracao(apuracaoFerramentasDe(o)).trim();
       if (!texto) continue;
       const chave = normalizar(texto);
+      // Causa de teste ("Teste" sozinho) não entra no relatório.
+      if (CAUSAS_DE_TESTE.has(chave)) continue;
       const atual = mapa.get(chave) ?? { texto, total: 0, reincidentes: 0 };
       atual.total += 1;
       if (o.reaberturas > 0) atual.reincidentes += 1;
@@ -353,12 +371,53 @@ export function DashboardOcorrencias({
                 <div className="bg-[#3B82F6]" style={{ width: `${percentual(improcedentes, julgados.length)}%` }} />
               </div>
               <p className="mt-3 text-[13px] text-foreground/80">
-                <strong className="text-[#F87171]">{percentual(procedentes, julgados.length)}%</strong> procedentes (
-                {procedentes}) · <strong className="text-[#F59E0B]">{percentual(parciais, julgados.length)}%</strong>{" "}
-                parcialmente procedentes ({parciais}) ·{" "}
+                <strong className="text-[#F87171]">{percentual(procedentes, julgados.length)}%</strong>{" "}
+                <button
+                  type="button"
+                  onClick={() => setCategoriaJulgamento("procedente")}
+                  className="underline-offset-2 hover:underline"
+                >
+                  procedentes ({procedentes})
+                </button>{" "}
+                · <strong className="text-[#F59E0B]">{percentual(parciais, julgados.length)}%</strong>{" "}
+                <button
+                  type="button"
+                  onClick={() => setCategoriaJulgamento("parcialmente_procedente")}
+                  className="underline-offset-2 hover:underline"
+                >
+                  parcialmente procedentes ({parciais})
+                </button>{" "}
+                ·{" "}
                 <strong className="text-[#3B82F6]">{percentual(improcedentes, julgados.length)}%</strong>{" "}
-                improcedentes ({improcedentes})
+                <button
+                  type="button"
+                  onClick={() => setCategoriaJulgamento("nao_procedente")}
+                  className="underline-offset-2 hover:underline"
+                >
+                  improcedentes ({improcedentes})
+                </button>
               </p>
+              <Dialog open={categoriaJulgamento !== null} onOpenChange={(a) => !a && setCategoriaJulgamento(null)}>
+                <DialogContent className="max-h-[85vh] w-[95vw] max-w-[95vw] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {categoriaJulgamento ? `${tituloCategoria[categoriaJulgamento]} (${listaJulgamento.length})` : ""}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <ul className="space-y-2 text-[13px]">
+                    {listaJulgamento.map((o) => (
+                      <li key={o.id} className="rounded-lg border border-border p-2">
+                        <span className="font-mono text-[11px] text-muted-foreground">{o.numero}</span>{" "}
+                        <span className="font-semibold">{o.titulo}</span>
+                        <p className="text-[11px] text-muted-foreground">
+                          {o.tipoNome} · aberta em {new Date(o.createdAt).toLocaleDateString("pt-BR")} · setor envolvido:{" "}
+                          {setoresEnvolvidosDe(o).join(", ") || "—"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </DialogContent>
+              </Dialog>
             </>
           )}
         </div>

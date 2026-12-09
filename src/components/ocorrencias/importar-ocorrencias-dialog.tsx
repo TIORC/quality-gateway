@@ -36,6 +36,7 @@ import {
 import { listarOcorrencias } from "@/lib/ocorrencias-base";
 import {
   abrirOcorrencia,
+  aplicarSituacaoPlanilha,
   atualizarRespostasImportadas,
   carregarUltimasVersoes,
   type AbrirOcorrenciaInput,
@@ -80,6 +81,8 @@ interface LinhaImportada {
   linha: number;
   titulo: string;
   respostas: Respostas;
+  /** Coluna "Resolvido" da planilha (Resolvida, Arquivada, Em Aberto...). */
+  situacao?: string;
   /** Motivo de a linha não ser importada (vazio = pronta). */
   erro?: string;
 }
@@ -532,6 +535,8 @@ function lerPlanilhaOcorrencias(
     const indice = cabecalho.findIndex((c) => normalizar(c) === CABECALHO_OCORRENCIAS[dado]);
     if (indice >= 0) coluna[dado] = indice;
   }
+  const indiceSituacao = cabecalho.findIndex((c) => normalizar(c) === "resolvido");
+  const indiceProcedencia = cabecalho.findIndex((c) => normalizar(c) === "procedente improcedente");
   const faltando = OBRIGATORIAS_OCORRENCIA.filter((d) => coluna[d] === undefined).map(
     (d) => ROTULO_DADO_OCORRENCIA[d],
   );
@@ -544,16 +549,9 @@ function lerPlanilhaOcorrencias(
   // Com formulário publicado (sempre na Reclamação; na NC quando houver), os dados vão para os campos dele.
   const usaFormulario = tipo === "reclamacao" || campos.length > 0;
   const mapa = usaFormulario ? mapearCamposReclamacao(campos) : {};
+  // Campos do formulário que faltarem (ex.: descrição e consequência da Reclamação) não bloqueiam:
+  // o dado também é gravado na abertura, nas mesmas chaves usadas pela Não Conformidade.
   if (usaFormulario) {
-    const semCampo = (["area", "descricao", "consequencia"] as DadoOcorrencia[])
-      .filter((d) => !mapa[d])
-      .map((d) => ROTULO_DADO_OCORRENCIA[d]);
-    if (semCampo.length > 0) {
-      const nomeTipo = tipo === "nc" ? "Não Conformidade" : "Reclamação do Cliente";
-      return {
-        erro: `O formulário de ${nomeTipo} não tem campo para: ${semCampo.join(", ")}. Confira os nomes dos campos do formulário.`,
-      };
-    }
   }
 
   const esperadoNaOrigem = tipo === "nc" ? "nao conformidade" : "reclamacao";
@@ -626,7 +624,16 @@ function lerPlanilhaOcorrencias(
       const areas = area.split(/,| e /i).map((a) => a.trim()).filter((a) => a && a !== "-");
       if (mapa.area?.tipo === "setores") respostas[mapa.area.id] = areas;
       respostas[CHAVE_SETORES_ENVOLVIDOS] = areas;
+      // Chaves da abertura: a ocorrência mostra esses dados mesmo sem campo correspondente no formulário.
+      respostas.area_envolvida = area;
+      respostas.descricao_nc = descricao;
+      respostas.consequencia = consequencia;
+      respostas.sugestao_solucao = sugestao;
     }
+
+    // Procedente / Improcedente da planilha (fica na abertura, como a situação).
+    const procedencia = indiceProcedencia >= 0 ? texto(linha[indiceProcedencia]) : "";
+    if (procedencia) respostas.procedencia_planilha = procedencia;
 
     // Mesmo título da abertura manual de NC: o início da descrição.
     const titulo = descricao.length > 80 ? `${descricao.slice(0, 80)}…` : descricao;
@@ -634,6 +641,7 @@ function lerPlanilhaOcorrencias(
       linha: i + 2,
       titulo,
       respostas,
+      situacao: indiceSituacao >= 0 ? texto(linha[indiceSituacao]) : undefined,
       erro: erros.length > 0 ? erros.join(" ") : undefined,
     };
   });
@@ -919,6 +927,14 @@ export function ImportarOcorrenciasDialog({
       if (jaImportada) {
         try {
           await atualizarRespostasImportadas(jaImportada, l.respostas, autorImportacao);
+          if (l.situacao) {
+            // Situação da planilha (Resolvida/Arquivada encerra; Em Aberto reabre).
+            await aplicarSituacaoPlanilha(
+              { ...jaImportada, respostas: { ...jaImportada.respostas, ...l.respostas } },
+              l.situacao,
+              autorImportacao,
+            );
+          }
           atualizadas += 1;
           resultados.push({
             linha: l.linha,
@@ -964,6 +980,10 @@ export function ImportarOcorrenciasDialog({
           },
           sessao,
         );
+        if (l.situacao) {
+          // Linha já resolvida/arquivada na planilha entra encerrada.
+          await aplicarSituacaoPlanilha(criada, l.situacao, autorImportacao);
+        }
         criadas += 1;
         resultados.push({
           linha: l.linha,
@@ -1132,7 +1152,7 @@ export function ImportarOcorrenciasDialog({
                       <p key={dado}>
                         {ROTULO_DADO_OCORRENCIA[dado]} →{" "}
                         <strong>
-                          {mapearCamposReclamacao(campos)[dado]?.label ?? "campo não encontrado"}
+                          {mapearCamposReclamacao(campos)[dado]?.label ?? "sem campo no formulário (gravado na abertura)"}
                         </strong>
                       </p>
                     ))}

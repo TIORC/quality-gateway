@@ -18,18 +18,28 @@ import {
 } from "@/components/ui/select";
 import {
   SETOR_RESPONSAVEL_OCORRENCIAS,
+  arquivadaNaPlanilha,
   setoresEnvolvidosDe,
   type Ocorrencia,
   type TipoOcorrencia,
 } from "@/lib/ocorrencias";
 
+/** Situação: "" = todas; "abertas" = em andamento/reabertas; "encerradas" = encerradas. */
+export type SituacaoFiltro = "" | "abertas" | "encerradas" | "arquivadas";
+
 export interface FiltrosOcorrenciasValor {
   tipoId: string;
   pessoa: string;
   setor: string;
+  situacao: SituacaoFiltro;
 }
 
-export const FILTROS_VAZIOS: FiltrosOcorrenciasValor = { tipoId: "", pessoa: "", setor: "" };
+export const FILTROS_VAZIOS: FiltrosOcorrenciasValor = {
+  tipoId: "",
+  pessoa: "",
+  setor: "",
+  situacao: "",
+};
 
 /** Quais pessoas e setores o usuário pode escolher nos filtros. */
 export type EscopoFiltros =
@@ -59,6 +69,9 @@ export function aplicarFiltrosOcorrencias(
     if (filtros.tipoId && o.tipoId !== filtros.tipoId) return false;
     if (filtros.pessoa && !pessoasDe(o).includes(filtros.pessoa)) return false;
     if (filtros.setor && !setoresDe(o).includes(filtros.setor)) return false;
+    if (filtros.situacao === "encerradas" && o.status !== "encerrada") return false;
+    if (filtros.situacao === "abertas" && o.status === "encerrada") return false;
+    if (filtros.situacao === "arquivadas" && !(o.status === "encerrada" && arquivadaNaPlanilha(o))) return false;
     return true;
   });
 }
@@ -97,10 +110,10 @@ export function FiltrosOcorrencias({
     () => tipos.map((t) => ({ id: t.id, nome: t.nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     [tipos],
   );
-  const algumFiltro = valor.tipoId || valor.pessoa || valor.setor;
+  const algumFiltro = valor.tipoId || valor.pessoa || valor.setor || valor.situacao;
 
   return (
-    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <div className="space-y-1">
         <p className={rotulo}>Tipo de ocorrência</p>
         <Select
@@ -117,6 +130,24 @@ export function FiltrosOcorrencias({
                 {t.nome}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-1">
+        <p className={rotulo}>Situação</p>
+        <Select
+          value={valor.situacao || TODOS}
+          onValueChange={(v) => onChange({ ...valor, situacao: v === TODOS ? "" : (v as SituacaoFiltro) })}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Todas" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todas</SelectItem>
+            <SelectItem value="abertas">Abertas</SelectItem>
+            <SelectItem value="encerradas">Encerradas (resolvidas)</SelectItem>
+            <SelectItem value="arquivadas">Arquivadas</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -184,7 +215,7 @@ export function FiltrosOcorrencias({
       </div>
 
       {algumFiltro && (
-        <div className="sm:col-span-3 flex justify-end">
+        <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
           <button
             type="button"
             onClick={() => onChange(FILTROS_VAZIOS)}

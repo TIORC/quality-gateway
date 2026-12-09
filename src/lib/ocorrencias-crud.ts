@@ -401,6 +401,77 @@ export async function atualizarRespostasImportadas(
   );
 }
 
+/** Chave em `respostas` com a situação ("Resolvido") que veio da última planilha importada. */
+export const CHAVE_SITUACAO_PLANILHA = "situacao_planilha";
+
+/**
+ * Traduz a coluna "Resolvido" da planilha: Resolvida, Arquivada e Apenas para registro encerram
+ * a ocorrência; Em Aberto a reabre. Outras situações não mudam o status.
+ */
+export function acaoDaSituacaoPlanilha(situacao: string): "encerrar" | "reabrir" | null {
+  const s = situacao
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+  if (/resolvid|arquivad|apenas para registro/.test(s)) return "encerrar";
+  if (/em aberto/.test(s)) return "reabrir";
+  return null;
+}
+
+/**
+ * Aplica a situação da planilha à ocorrência já com as respostas atualizadas:
+ * encerra (Resolvida/Arquivada) ou reabre (Em Aberto), registrando no histórico.
+ */
+export async function aplicarSituacaoPlanilha(
+  o: Ocorrencia,
+  situacao: string,
+  autorInformado: AbrirOcorrenciaInput["autor"],
+  loja: LojaOcorrencias = lojaSupabase,
+): Promise<void> {
+  const limpa = situacao.trim();
+  if (!limpa) return;
+  const autor = autorInformado
+    ? {
+        autor_id: autorInformado.id,
+        autor_nome: autorInformado.nome,
+        autor_email: autorInformado.email.trim().toLowerCase(),
+      }
+    : autorDe(null);
+  const acao = acaoDaSituacaoPlanilha(limpa);
+  const encerra = acao === "encerrar" && o.status !== "encerrada";
+  const reabre = acao === "reabrir" && o.status === "encerrada";
+  const respostasAtuais = o.respostas[CHAVE_SITUACAO_PLANILHA] === limpa;
+  if (!encerra && !reabre && respostasAtuais) return;
+
+  const patch: Record<string, unknown> = { respostas: { ...o.respostas, [CHAVE_SITUACAO_PLANILHA]: limpa } };
+  if (encerra) {
+    patch.status = "encerrada";
+    patch.encerrada_em = new Date().toISOString();
+    patch.prazo_etapa = null;
+  } else if (reabre) {
+    patch.status = "em_andamento";
+    patch.encerrada_em = null;
+  }
+  await loja.atualizarOcorrencia(o.id, patch);
+  if (encerra || reabre) {
+    await registrarHistorico(
+      o.id,
+      autor,
+      {
+        acao: encerra ? "Importação: encerrada pela planilha" : "Importação: reaberta pela planilha",
+        macro: o.macroAtual,
+        subetapa: o.subetapaAtualNome,
+        de: o.status,
+        para: encerra ? "Encerrada" : "Em andamento",
+        comentario: `Situação na planilha: ${limpa}`,
+        anexos: [],
+      },
+      loja,
+    );
+  }
+}
+
 /**
  * Edição manual dos dados da abertura (Qualidade e Desenvolvedor do Sistema). Mescla só as
  * respostas alteradas e registra no histórico quais campos mudaram.

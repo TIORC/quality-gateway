@@ -83,6 +83,7 @@ import {
   RETORNO_PARCIAL_ACAO,
   salvarParecerApuracao,
   adicionarSetoresEnvolvidos,
+  CHAVE_SITUACAO_PLANILHA,
   removerSetorEnvolvido,
 } from "@/lib/ocorrencias-crud";
 import {
@@ -1440,6 +1441,23 @@ function DetalheCorpo({
                     <div className="py-2.5 text-[#64748B]">
                       Sem formulário publicado — dados registrados na abertura.
                     </div>
+                  )}
+                  {typeof o.respostas["responsavel_area_planilha"] === "string" &&
+                    String(o.respostas["responsavel_area_planilha"]).trim() !== "" && (
+                      <ItemAbertura rotulo="Responsável da área">
+                        {String(o.respostas["responsavel_area_planilha"])}
+                      </ItemAbertura>
+                    )}
+                  {typeof o.respostas["procedencia_planilha"] === "string" &&
+                    String(o.respostas["procedencia_planilha"]).trim() !== "" && (
+                      <ItemAbertura rotulo="Procedente / Improcedente">
+                        {String(o.respostas["procedencia_planilha"])}
+                      </ItemAbertura>
+                    )}
+                  {typeof o.respostas[CHAVE_SITUACAO_PLANILHA] === "string" && (
+                    <ItemAbertura rotulo="Situação na planilha">
+                      {String(o.respostas[CHAVE_SITUACAO_PLANILHA])}
+                    </ItemAbertura>
                   )}
                   <ItemAbertura rotulo="Abertura">{formatarDataHoraBrasilia(o.createdAt)}</ItemAbertura>
                   <ItemAbertura rotulo="Etapa atual">

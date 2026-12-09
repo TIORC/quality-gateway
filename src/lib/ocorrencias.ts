@@ -862,6 +862,12 @@ export function setoresEnvolvidosDe(o: Pick<Ocorrencia, "respostas">): string[] 
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 }
 
+/** Ocorrência encerrada cuja situação na planilha é "Arquivada" (fica no filtro Arquivadas). */
+export function arquivadaNaPlanilha(o: Pick<Ocorrencia, "respostas">): boolean {
+  const v = o.respostas["situacao_planilha"];
+  return typeof v === "string" && /arquivad/i.test(v);
+}
+
 export function cienciasDe(o: Pick<Ocorrencia, "respostas">): Record<string, CienciaSetor> {
   const v = o.respostas[CHAVE_CIENCIAS];
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, CienciaSetor>) : {};
