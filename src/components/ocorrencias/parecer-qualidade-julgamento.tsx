@@ -16,6 +16,7 @@ import { traduzErro } from "@/lib/organizacao";
 import {
   LIMITE_PARECER_QUALIDADE_JULGAMENTO,
   pareceresQualidadeJulgamentoDe,
+  ehTipoMulta,
   ehTipoNaoConformidade,
   type Ocorrencia,
   type ParecerQualidadeJulgamento,
@@ -49,7 +50,12 @@ export function ParecerQualidadeJulgamento({
 }: ParecerJulgamentoProps) {
   // Na Não Conformidade a etapa é a "Validação dos Líderes".
   const ehNc = ehTipoNaoConformidade({ nome: o.tipoNome });
-  const nomeParecer = ehNc ? "Parecer dos Líderes" : "Parecer do(s) Líder(es)";
+  const ehMulta = ehTipoMulta({ nome: o.tipoNome });
+  const nomeParecer = ehNc
+    ? "Parecer dos Líderes"
+    : ehMulta
+      ? "Julgamentos"
+      : "Parecer do(s) Líder(es)";
   const todos = pareceresQualidadeJulgamentoDe(o);
   const visiveis = pareceresVisiveis(session, todos);
   const podeEscrever =

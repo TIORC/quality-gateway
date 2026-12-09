@@ -532,6 +532,15 @@ export function ehTipoNaoConformidade(
   return normalizado.includes("nao conformidade");
 }
 
+/** Tipo "Multa": a etapa de julgamento aparece como "Julgamento" na linha do metrô. */
+export function ehTipoMulta(tipo: { nome?: string } | null | undefined): boolean {
+  const normalizado = (tipo?.nome ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+  return normalizado.includes("multa");
+}
+
 /**
  * O tipo "Pesquisa de Satisfação do Cliente" não abre formulário: lista as
  * reclamações das pesquisas de satisfação (média abaixo de 8). Só a Qualidade vê.

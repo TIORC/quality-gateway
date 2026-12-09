@@ -136,6 +136,7 @@ import {
   PRIORIDADE_LABELS,
   type PrioridadeOcorrencia,
   STATUS_OCORRENCIA_LABELS,
+  ehTipoMulta,
   ehTipoNaoConformidade,
   formatarPrazo,
   nomeEtapaDoFluxo,
@@ -369,6 +370,11 @@ function DetalheCorpo({
   // equivalente (descricao_nc, consequencia...), a lista de setores envolvidos ou o assunto.
   const valorDoCampoAbertura = (c: { id: string; tipo: string; label: string }): unknown => {
     const direto = o.respostas[c.id];
+    // Campo "responsável" guarda o id do colaborador: mostra o nome.
+    if (c.tipo === "responsavel" && typeof direto === "string") {
+      const colab = catalogo.colaboradores.find((x) => x.id === direto);
+      if (colab) return colab.nome;
+    }
     if (direto !== undefined && direto !== null && direto !== "" && !(Array.isArray(direto) && direto.length === 0)) {
       return direto;
     }
@@ -1549,7 +1555,7 @@ function DetalheCorpo({
               void mover(proximaMacro.macro, proximaMacro.subetapas?.[0]?.id ?? "")
             }
           >
-            Avançar para {proximaMacro.nome}
+            Avançar para {ehTipoMulta({ nome: o.tipoNome }) && proximaMacro.macro === "julgamento" ? "Julgamento" : proximaMacro.nome}
           </Button>
         )}
         {podeMover && (

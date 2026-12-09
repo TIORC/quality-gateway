@@ -27,6 +27,7 @@ import {
   MACRO_ETAPA_DESCRICAO,
   formatarPrazo,
   nomeEtapaDoFluxo,
+  ehTipoMulta,
   ocorrenciaAtrasada,
   progressoOcorrencia,
   rotuloRelativoPrazo,
@@ -97,6 +98,13 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
   const atrasada = ocorrenciaAtrasada(o);
   const progresso = progressoOcorrencia(o, etapas);
 
+  // Nome exibido de cada etapa: em Multas, a etapa de julgamento aparece como "Julgamento".
+  const ehMulta = ehTipoMulta({ nome: o.tipoNome });
+  function nomeDe(macro: MacroEtapa): string {
+    if (ehMulta && macro === "julgamento") return "Julgamento";
+    return nomeEtapaDoFluxo(etapas, macro);
+  }
+
   // Visão completa: etapas sem subetapas não abrem painel (o histórico já aparece em "Comentários & histórico").
   function ocultarDetalhe(macro: MacroEtapa): boolean {
     if (visao !== "completa") return false;
@@ -121,7 +129,7 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
           <p className="text-[13px] font-semibold text-[#1F2937]">
             {o.status === "encerrada"
               ? "Jornada concluída"
-              : `Estação atual: ${nomeEtapaDoFluxo(etapas, o.macroAtual)}`}
+              : `Estação atual: ${nomeDe(o.macroAtual)}`}
           </p>
         </div>
         <p className="text-[12px] text-[#64748B]">
@@ -163,7 +171,7 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
                   setExpandida(expandidaAqui ? null : macro);
                 }}
                 className="group flex w-full flex-row items-center gap-3 text-left sm:w-14 sm:shrink-0 sm:flex-col sm:gap-1.5 sm:text-center"
-                title={etapa.nome}
+                title={nomeDe(macro)}
               >
                 <span
                   className={`relative flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-bold transition group-hover:scale-110 ${"text-white"}`}
@@ -193,8 +201,8 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
                       : "text-[#94A3B8]"
                   }`}
                 >
-                  <span className="sm:hidden">{etapa.nome}</span>
-                  <span className="hidden sm:inline">{ROTULOS_CURTOS[macro] ?? etapa.nome}</span>
+                  <span className="sm:hidden">{nomeDe(macro)}</span>
+                  <span className="hidden sm:inline">{ROTULOS_CURTOS[macro] ?? nomeDe(macro)}</span>
                 </span>
               </button>
               {i < ids.length - 1 && (
@@ -223,7 +231,7 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
       {expandida && !ocultarDetalhe(expandida) && (
         <div className="mt-4 rounded-xl border border-[#E9EEF5] bg-[#F8FAFC] p-4">
           <p className="text-[13px] font-semibold text-[#1F2937]">
-            {nomeEtapaDoFluxo(etapas, expandida)}
+            {nomeDe(expandida)}
           </p>
           <p className="mt-0.5 text-[12px] text-[#64748B]">{MACRO_ETAPA_DESCRICAO[expandida]}</p>
 
@@ -306,7 +314,7 @@ export function MetroLinha({ ocorrencia: o, etapas, eventos, visao }: MetroLinha
                       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
                         <DialogHeader>
                           <DialogTitle>
-                            Histórico — {nomeEtapaDoFluxo(etapas, expandida)}
+                            Histórico — {nomeDe(expandida)}
                           </DialogTitle>
                           <DialogDescription>Todas as movimentações desta etapa.</DialogDescription>
                         </DialogHeader>
