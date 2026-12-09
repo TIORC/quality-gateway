@@ -204,6 +204,11 @@ export function podeMoverEtapa(sessao: UserSession | null | undefined, _o: Ocorr
   return podeOperarOcorrencias(sessao) || ehAdministrador(sessao);
 }
 
+/** Editar os dados preenchidos na abertura: Qualidade e Desenvolvedor do Sistema. */
+export function podeEditarAbertura(sessao: UserSession | null | undefined): boolean {
+  return podeOperarOcorrencias(sessao);
+}
+
 /** Define a prioridade da ocorrência: Qualidade e Desenvolvedor do Sistema. */
 export function podeDefinirPrioridade(sessao: UserSession | null | undefined): boolean {
   return podeOperarOcorrencias(sessao) || ehAdministrador(sessao);

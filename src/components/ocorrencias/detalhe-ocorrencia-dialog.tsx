@@ -15,6 +15,7 @@ import {
   Hand,
   MessageSquare,
   Paperclip,
+  Pencil,
   Plus,
   Printer,
   Send,
@@ -52,6 +53,7 @@ import { RelatorioJulgamento } from "@/components/ocorrencias/relatorio-julgamen
 import { ParecerQualidadeJulgamento } from "@/components/ocorrencias/parecer-qualidade-julgamento";
 import { JulgamentoPartes } from "@/components/ocorrencias/julgamento-partes";
 import { ChecklistMulta } from "@/components/ocorrencias/checklist-multa";
+import { EditarAberturaDialog } from "@/components/ocorrencias/editar-abertura-dialog";
 import { ChatComunicacao } from "@/components/ocorrencias/chat-comunicacao";
 import { marcarConversasLidas } from "@/lib/notificacoes";
 import { ParticipantesJulgamento } from "@/components/ocorrencias/participantes-julgamento";
@@ -98,6 +100,7 @@ import {
   podeMoverEtapa,
   podeOperarOcorrencias,
   podeComentar,
+  podeEditarAbertura,
   podeExcluir,
   podeGerenciar,
   podeVerInternos,
@@ -114,6 +117,7 @@ import {
   apuracaoFerramentasDe,
   parecerApuracaoDe,
   pareceresQualidadeJulgamentoDe,
+  prefixoNumeroTipo,
   setoresEnvolvidosDe,
   type TipoOcorrencia,
   tipoEhErroOperacional,
@@ -201,6 +205,7 @@ function DetalheCorpo({
   const [o, setO] = useState<Ocorrencia>(inicial);
   const [etapas, setEtapas] = useState<MacroFluxo[]>([]);
   const [formulario, setFormulario] = useState<CampoFormulario[]>([]);
+  const [editandoAbertura, setEditandoAbertura] = useState(false);
   const [eventos, setEventos] = useState<EventoOcorrencia[]>([]);
   const [etapaRespostas, setEtapaRespostas] = useState<Respostas>({});
   const [comentario, setComentario] = useState("");
@@ -359,6 +364,26 @@ function DetalheCorpo({
           (a) => !(o.macroAtual === "avaliacao_eficacia" && (a === "aprovar" || a === "reprovar")),
         );
   const setoresEnvolvidos = setoresEnvolvidosDe(o);
+  // Valor de um campo do formulário na abertura. Se a resposta não está no próprio campo
+  // (ocorrência criada antes do formulário atual ou pela importação), usa a chave antiga
+  // equivalente (descricao_nc, consequencia...), a lista de setores envolvidos ou o assunto.
+  const valorDoCampoAbertura = (c: { id: string; tipo: string; label: string }): unknown => {
+    const direto = o.respostas[c.id];
+    if (direto !== undefined && direto !== null && direto !== "" && !(Array.isArray(direto) && direto.length === 0)) {
+      return direto;
+    }
+    if (c.tipo === "setores") return setoresEnvolvidos;
+    const rotulo = c.label.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    if (/assunto/.test(rotulo)) return o.titulo;
+    const CHAVES_ANTIGAS: ReadonlyArray<readonly [RegExp, string]> = [
+      [/descricao|nao conformidade/, "descricao_nc"],
+      [/consequencia/, "consequencia"],
+      [/sugestao/, "sugestao_solucao"],
+      [/area envolvida|setor|area/, "area_envolvida"],
+    ];
+    const par = CHAVES_ANTIGAS.find(([pista]) => pista.test(rotulo));
+    return par ? o.respostas[par[1]] : direto;
+  };
   const ciencias = cienciasDe(o);
   const meuSetor = normalizarSetor(session?.setor);
   const pode = podeAgir(session, o);
@@ -905,7 +930,8 @@ function DetalheCorpo({
               />
             )}
 
-            {verInternos && o.macroAtual === "apuracao" && (
+            {/* O checklist é para NC que gera multa; na própria ocorrência de Multas não cabe. */}
+            {verInternos && o.macroAtual === "apuracao" && prefixoNumeroTipo({ nome: o.tipoNome }) !== "MT" && (
               <ChecklistMulta
                 key={`multa-${o.id}`}
                 ocorrencia={o}
@@ -1306,9 +1332,31 @@ function DetalheCorpo({
           <aside className="min-w-0 space-y-4">
             {mostraAbertura && (
               <section className="rounded-2xl border border-[#D9E0EA] bg-white p-4 shadow-sm">
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-                  Dados da abertura
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+                    Dados da abertura
+                  </h3>
+                  {podeEditarAbertura(session) && (
+                    <button
+                      type="button"
+                      onClick={() => setEditandoAbertura(true)}
+                      className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#1E3A8A] hover:underline"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                  )}
+                </div>
+                {podeEditarAbertura(session) && (
+                  <EditarAberturaDialog
+                    aberto={editandoAbertura}
+                    ocorrencia={o}
+                    campos={formulario}
+                    session={session}
+                    onFechar={() => setEditandoAbertura(false)}
+                    onSalvo={() => void recarregar()}
+                  />
+                )}
                 <dl className="mt-2 divide-y divide-[#E9EEF5] text-[13px]">
                   {ehTipoNaoConformidade({ nome: o.tipoNome }) && formulario.length === 0 ? (
                     <>
@@ -1344,11 +1392,12 @@ function DetalheCorpo({
                       </ItemAbertura>
                     </>
                   ) : formulario.length > 0 ? (
-                    formulario.map((c) => (
+                    <>
+                    {formulario.map((c) => (
                       <ItemAbertura
                         key={c.id}
                         rotulo={c.label}
-                        longo={c.tipo === "arquivo" || String(textoResposta(o.respostas[c.id])).length > 40}
+                        longo={c.tipo === "arquivo" || String(textoResposta(valorDoCampoAbertura(c))).length > 40}
                       >
                         {c.tipo === "arquivo" && anexosDe(o.respostas[c.id]).length > 0 ? (
                           <AnexosVisualizador anexos={anexosDe(o.respostas[c.id])} />
@@ -1358,10 +1407,29 @@ function DetalheCorpo({
                             currency: "BRL",
                           })
                         ) : (
-                          textoResposta(o.respostas[c.id])
+                          textoResposta(valorDoCampoAbertura(c))
                         )}
                       </ItemAbertura>
-                    ))
+                    ))}
+                    {/* Importadas de planilha: a declaração pode não existir no formulário publicado. */}
+                    {(
+                      [
+                        ["declaracao_multa", "Declaração geradora da multa", /declara/i],
+                        ["nome_empresa", "Nome da empresa", /empresa/i],
+                        ["descricao_processo", "Descrição do processo ocorrido", /processo ocorrido/i],
+                      ] as const
+                    )
+                      .filter(
+                        ([chave, , pista]) =>
+                          o.respostas[chave] !== undefined &&
+                          !formulario.some((c) => pista.test(c.label)),
+                      )
+                      .map(([chave, rotulo]) => (
+                        <ItemAbertura key={chave} rotulo={rotulo} longo>
+                          {textoResposta(o.respostas[chave])}
+                        </ItemAbertura>
+                      ))}
+                    </>
                   ) : (
                     <div className="py-2.5 text-[#64748B]">
                       Sem formulário publicado — dados registrados na abertura.

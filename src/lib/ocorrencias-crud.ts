@@ -275,6 +275,8 @@ export interface AbrirOcorrenciaInput {
   fluxoVersao: number;
   titulo: string;
   respostas: Respostas;
+  /** Quem figura como "aberta por" (importações feitas por outra pessoa). Vazio = quem está logado. */
+  autor?: { id: string; nome: string; email: string; setor: string };
 }
 
 export async function abrirOcorrencia(
@@ -284,7 +286,13 @@ export async function abrirOcorrencia(
 ): Promise<Ocorrencia> {
   const existentes = await loja.listarOcorrencias().catch(() => []);
   const numero = proximoNumero(existentes, prefixoNumeroTipo(input.tipo));
-  const autor = autorDe(sessao);
+  const autor = input.autor
+    ? {
+        autor_id: input.autor.id,
+        autor_nome: input.autor.nome,
+        autor_email: input.autor.email.trim().toLowerCase(),
+      }
+    : autorDe(sessao);
   const macro: MacroEtapa = "abertura";
   const o = await loja.inserirOcorrencia({
     numero,
@@ -304,7 +312,7 @@ export async function abrirOcorrencia(
     aberta_por_id: str(autor["autor_id"]),
     aberta_por_nome: str(autor["autor_nome"]),
     aberta_por_email: str(autor["autor_email"]),
-    aberta_por_setor: (sessao ?? getSession())?.setor ?? "",
+    aberta_por_setor: input.autor ? input.autor.setor : ((sessao ?? getSession())?.setor ?? ""),
     responsavel_id: "",
     // Regra do portal: toda ocorrência (qualquer tipo) é do setor Qualidade.
     responsavel_nome: SETOR_RESPONSAVEL_OCORRENCIAS,
@@ -357,6 +365,77 @@ export async function abrirOcorrencia(
   }
 
   return ocorrenciaDoRow(o);
+}
+
+/**
+ * Reimportação de planilha: mescla as respostas novas nas atuais de uma ocorrência já
+ * aberta (não cria outra) e registra a atualização no histórico.
+ */
+export async function atualizarRespostasImportadas(
+  o: Ocorrencia,
+  novas: Respostas,
+  autorInformado: AbrirOcorrenciaInput["autor"],
+  loja: LojaOcorrencias = lojaSupabase,
+): Promise<void> {
+  const autor = autorInformado
+    ? {
+        autor_id: autorInformado.id,
+        autor_nome: autorInformado.nome,
+        autor_email: autorInformado.email.trim().toLowerCase(),
+      }
+    : autorDe(null);
+  await loja.atualizarOcorrencia(o.id, { respostas: { ...o.respostas, ...novas } });
+  await registrarHistorico(
+    o.id,
+    autor,
+    {
+      acao: "Importação: dados atualizados",
+      macro: o.macroAtual,
+      subetapa: o.subetapaAtualNome,
+      de: "",
+      para: "Dados atualizados pela planilha",
+      comentario: "",
+      anexos: [],
+    },
+    loja,
+  );
+}
+
+/**
+ * Edição manual dos dados da abertura (Qualidade e Desenvolvedor do Sistema). Mescla só as
+ * respostas alteradas e registra no histórico quais campos mudaram.
+ */
+export async function atualizarDadosAbertura(
+  o: Ocorrencia,
+  alteradas: Respostas,
+  sessao: UserSession | null,
+  novoTitulo: string | null = null,
+  loja: LojaOcorrencias = lojaSupabase,
+): Promise<void> {
+  const mudancas = Object.keys(alteradas).filter(
+    (chave) => JSON.stringify(alteradas[chave]) !== JSON.stringify(o.respostas[chave]),
+  );
+  const tituloMudou = novoTitulo !== null && novoTitulo.trim() !== o.titulo;
+  if (mudancas.length === 0 && !tituloMudou) return;
+  const patch: Record<string, unknown> = {};
+  if (mudancas.length > 0) patch.respostas = { ...o.respostas, ...alteradas };
+  if (tituloMudou) patch.titulo = novoTitulo!.trim();
+  await loja.atualizarOcorrencia(o.id, patch);
+  if (tituloMudou) mudancas.unshift("título");
+  await registrarHistorico(
+    o.id,
+    autorDe(sessao),
+    {
+      acao: "Dados da abertura editados",
+      macro: o.macroAtual,
+      subetapa: o.subetapaAtualNome,
+      de: "",
+      para: "",
+      comentario: `Campos alterados: ${mudancas.join(", ")}`,
+      anexos: [],
+    },
+    loja,
+  );
 }
 
 /**

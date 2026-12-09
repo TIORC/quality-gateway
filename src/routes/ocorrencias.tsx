@@ -11,6 +11,7 @@ import {
   Plus,
   Settings2,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -47,6 +48,7 @@ import { FormatadorSla } from "@/components/ocorrencias/formatador-sla";
 import { ConfirmarDialog } from "@/components/confirmar-dialog";
 import { DetalheOcorrenciaDialog } from "@/components/ocorrencias/detalhe-ocorrencia-dialog";
 import { DashboardOcorrencias } from "@/components/ocorrencias/dashboard-ocorrencias";
+import { ImportarOcorrenciasDialog } from "@/components/ocorrencias/importar-ocorrencias-dialog";
 import { montarRelatorioOcorrenciasHtml } from "@/lib/ocorrencias-pdf";
 import {
   FILTROS_VAZIOS,
@@ -174,6 +176,7 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
   const [visao, setVisao] = useState<"lista" | "kanban">("lista");
   const [refreshToken, setRefreshToken] = useState(0);
   const [abrirAberto, setAbrirAberto] = useState(false);
+  const [importarAberto, setImportarAberto] = useState(false);
   const [tipoInicialId, setTipoInicialId] = useState<string | null>(null);
   // Cartão expandido na aba de abertura ("nao-conformidade" ou "reclamacao").
   const [cartaoSelecionado, setCartaoSelecionado] = useState<string | null>(null);
@@ -338,6 +341,8 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
 
   // Exportar PDF: só administradores, setor da Qualidade e Desenvolvedor do Sistema.
   const podeExportar = podeExportarOcorrencias(session);
+  // Importação em massa: Desenvolvedor do Sistema e time da Qualidade.
+  const podeImportar = ehAdministrador(session) || ehUsuarioDaQualidade(session);
   // Relatório em PDF: a lista da aba atual, com os filtros aplicados (o mesmo que a tela mostra).
   const listaExportavel =
     abaAtiva === "dashboard" ? aplicarFiltrosOcorrencias(lista, filtros) : porAba(abaAtiva);
@@ -435,6 +440,18 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
               >
                 <FileDown className="h-3.5 w-3.5" />
                 {exportando ? "Gerando…" : "Exportar PDF"}
+              </Button>
+            )}
+            {podeImportar && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImportarAberto(true)}
+                className="gap-1.5"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Importar dados
               </Button>
             )}
             <div className="flex items-center gap-1 rounded-lg border border-[#D9E0EA] bg-white p-1">
@@ -601,6 +618,13 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
           recarregar();
           setAvisoCriada(o);
         }}
+      />
+
+      <ImportarOcorrenciasDialog
+        aberto={importarAberto && podeImportar}
+        tipos={tipos.data ?? []}
+        onFechar={() => setImportarAberto(false)}
+        onImportado={() => recarregar()}
       />
 
       <DetalheOcorrenciaDialog
