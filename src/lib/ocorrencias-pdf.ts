@@ -39,6 +39,8 @@ import {
   STATUS_OCORRENCIA_LABELS,
   acoesExecutadasDe,
   apuracaoFerramentasDe,
+  categoriasDaParte,
+  rotulosCategoriasDaParte,
   causaRaizDaApuracao,
   cienciasDe,
   evidenciasDe,
@@ -435,7 +437,13 @@ function julgamentoHtml(r: OcorrenciaRelatorio): string {
     ? `<table><thead><tr><th>Parte</th><th>Resultado</th><th>Justificativa</th></tr></thead><tbody>${itens
         .map(
           (i) =>
-            `<tr><td>${txt(i.descricao)}</td><td>${i.procedencia === "procedente" ? "Procedente" : "Não-procedente"}</td><td>${txt(i.justificativa || "—")}</td></tr>`,
+            `<tr><td>${txt(i.descricao)}</td><td>${
+              categoriasDaParte(i).length
+                ? rotulosCategoriasDaParte(i)
+                : i.procedencia === "procedente"
+                  ? "Procedente"
+                  : "Não-procedente"
+            }</td><td>${txt(i.justificativa || "—")}</td></tr>`,
         )
         .join("")}</tbody></table>`
     : `<p class="pendencia">Nenhuma parte julgada.</p>`;

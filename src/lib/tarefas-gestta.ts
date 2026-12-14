@@ -260,6 +260,9 @@ const SETORES_EQUIVALENTES: Record<string, string> = {
   "ti / desenvolvimento": "TI - Desenvolvimento",
   "ti/desenvolvimento": "TI - Desenvolvimento",
   "ti - desenvolvimento": "TI - Desenvolvimento",
+  // "Comercial" e "Contábil" sem unidade são os de Maracás (não os de Jaguaquara).
+  comercial: "Comercial - Maracás",
+  contabil: "Contábil Maracás",
 };
 
 /**

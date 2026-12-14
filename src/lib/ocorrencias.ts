@@ -82,7 +82,7 @@ export const ETAPAS_FIXAS: readonly string[] = [...MACRO_ETAPAS, ETAPA_RETORNO_C
 export const MACRO_ETAPA_LABELS: Record<string, string> = {
   abertura: "Abertura",
   apuracao: "Apuração",
-  julgamento: "Validação com o Líder",
+  julgamento: "Julgamento",
   plano_acao: "Plano de ação",
   implementacao: "Implementação",
   comunicacao: "Comunicação",
@@ -1138,18 +1138,53 @@ export function pareceresQualidadeJulgamentoDe(
 /** Chave em `respostas` das partes do julgamento (cada uma procedente ou não). */
 export const CHAVE_ITENS_JULGAMENTO = "__itens_julgamento";
 
+/** Classificação de cada parte de uma multa (julgamento de Multas). */
+export const CATEGORIAS_MULTA = [
+  "negligencia",
+  "impericia",
+  "falha_cliente",
+  "forca_maior",
+  "falha_processo",
+] as const;
+export type CategoriaMulta = (typeof CATEGORIAS_MULTA)[number];
+
+export const CATEGORIA_MULTA_LABELS: Record<CategoriaMulta, string> = {
+  negligencia: "Negligência",
+  impericia: "Imperícia",
+  falha_cliente: "Falha do cliente",
+  forca_maior: "Força maior",
+  falha_processo: "Falha do processo",
+};
+
 export interface ItemJulgamento {
   id: string;
   /** Parte da reclamação/não conformidade julgada. */
   descricao: string;
   procedencia: "procedente" | "nao_procedente";
-  /** Por que a parte foi considerada procedente / não-procedente. */
+  /** Por que a parte foi considerada procedente / não-procedente (ou classificada, na multa). */
   justificativa?: string;
+  /** Só nas multas: uma ou mais classificações da parte. */
+  categorias?: CategoriaMulta[];
 }
 
 export function itensJulgamentoDe(o: Pick<Ocorrencia, "respostas">): ItemJulgamento[] {
   const v = o.respostas[CHAVE_ITENS_JULGAMENTO];
   return Array.isArray(v) ? (v as ItemJulgamento[]) : [];
+}
+
+/** Classificações de uma parte da multa (vazio se ainda não classificada). */
+export function categoriasDaParte(i: ItemJulgamento): CategoriaMulta[] {
+  if (i.categorias?.length) return i.categorias;
+  // Registros salvos com a versão anterior (uma categoria só).
+  const legado = (i as ItemJulgamento & { categoria?: CategoriaMulta }).categoria;
+  return legado ? [legado] : [];
+}
+
+/** Rótulos das classificações de uma parte, separados por vírgula. */
+export function rotulosCategoriasDaParte(i: ItemJulgamento): string {
+  return categoriasDaParte(i)
+    .map((c) => CATEGORIA_MULTA_LABELS[c])
+    .join(", ");
 }
 
 /**

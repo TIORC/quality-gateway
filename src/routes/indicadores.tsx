@@ -73,9 +73,19 @@ import { getSession } from "@/lib/auth";
 import { listarApuracoes, listarIndicadores } from "@/lib/indicadores-base";
 import { definirArquivamento, fecharApuracao } from "@/lib/indicadores-crud";
 import { listarOcorrencias, listarTipos } from "@/lib/ocorrencias-base";
-import { ocorrenciaAtrasada } from "@/lib/ocorrencias";
+import {
+  CATEGORIA_MULTA_LABELS,
+  PROCEDENCIA_LABELS,
+  SETOR_RESPONSAVEL_OCORRENCIAS,
+  categoriasDaParte,
+  itensJulgamentoDe,
+  ocorrenciaAtrasada,
+  prefixoNumeroTipo,
+  setoresEnvolvidosDe,
+  type Ocorrencia,
+} from "@/lib/ocorrencias";
 import { listarPlanos } from "@/lib/planos-base";
-import { normalizarSetor } from "@/lib/niveis-acesso";
+import { NIVEL_LIDER_SETOR, normalizarSetor } from "@/lib/niveis-acesso";
 import { setoresLiderados } from "@/lib/permissoes";
 import type { PlanoAcao } from "@/lib/planos";
 import {
@@ -126,13 +136,14 @@ export const Route = createFileRoute("/indicadores")({
   component: Indicadores,
 });
 
-type SecaoIndicadores = "por-setor" | "por-colaborador" | "por-celula" | "importar";
+type SecaoIndicadores = "por-setor" | "por-colaborador" | "por-celula" | "importar" | "resumo-geral";
 
 const SECOES_INDICADORES: { valor: SecaoIndicadores; rotulo: string; icone: typeof Building2 }[] = [
   { valor: "por-setor", rotulo: "Por Setor", icone: Building2 },
   { valor: "por-colaborador", rotulo: "Por Colaborador", icone: Users },
   { valor: "por-celula", rotulo: "Por Célula", icone: Network },
   { valor: "importar", rotulo: "Importar", icone: Upload },
+  { valor: "resumo-geral", rotulo: "Resumo Geral", icone: BarChart3 },
 ];
 
 function cardsDeTarefas(m: MetricasTarefas, orientacoes = 0): {
@@ -171,16 +182,19 @@ function CardsTarefas({
   tarefas,
   mes,
   orientacoes,
+  children,
 }: {
   metricas: MetricasTarefas;
   tarefas: TarefaGestta[];
   mes: string;
   orientacoes: number;
+  /** Cards extras (Multas, RC e NC no Por Setor) que entram na mesma grade. */
+  children?: ReactNode;
 }) {
   const [aberto, setAberto] = useState<{ chave: ChaveIndicador; label: string } | null>(null);
   return (
     <>
-      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cardsDeTarefas(metricas, orientacoes).map((c) => (
           <button
             key={c.label}
@@ -200,6 +214,7 @@ function CardsTarefas({
             />
           </button>
         ))}
+        {children}
       </section>
       <DetalheTarefasSheet
         aberto={aberto}
@@ -499,6 +514,647 @@ function avisarErro(erro: unknown, mensagemPadrao: string) {
   toast.error(erro instanceof Error ? erro.message : mensagemPadrao);
 }
 
+/**
+ * Multas (MT), Reclamações (RC) e NCs de um setor, todas as competências: abertas e fechadas.
+ * Um registro conta para o setor que abriu a ocorrência ou para qualquer setor envolvido nela.
+ * "todos" = sem filtro de setor.
+ */
+/** Ocorrências de um tipo (MT, RC ou NC) de um setor; "todos" = todos os setores. */
+function ocorrenciasDoSetorETipo(lista: Ocorrencia[], setor: string, sigla: string): Ocorrencia[] {
+  const alvo = setor === "todos" ? null : normalizarSetor(unificarSetor(setor));
+  return lista.filter(
+    (o) =>
+      prefixoNumeroTipo({ nome: o.tipoNome }) === sigla &&
+      (alvo === null ||
+        [o.abertaPorSetor, ...setoresEnvolvidosDe(o)].some(
+          (s) => !!s && normalizarSetor(unificarSetor(s)) === alvo,
+        )),
+  );
+}
+
+function contarOcorrenciasDoSetor(lista: Ocorrencia[], setor: string) {
+  const contar = (sigla: string) => {
+    const doTipo = ocorrenciasDoSetorETipo(lista, setor, sigla);
+    return {
+      abertas: doTipo.filter((o) => o.status !== "encerrada").length,
+      fechadas: doTipo.filter((o) => o.status === "encerrada").length,
+    };
+  };
+  return { multas: contar("MT"), reclamacoes: contar("RC"), nc: contar("NC") };
+}
+
+/** Lista de ocorrências com número, título e o julgamento de cada parte (Resumo Geral). */
+function ListaOcorrenciasDestaque({
+  titulo,
+  cor,
+  itens,
+  responsavelSetor,
+}: {
+  titulo: string;
+  cor: string;
+  itens: Ocorrencia[];
+  responsavelSetor: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+      <p className="text-xs font-semibold" style={{ color: cor }}>
+        {titulo} ({itens.length})
+      </p>
+      <ul className="mt-2 max-h-72 space-y-2 overflow-auto text-sm text-[#1F2937] dark:text-white">
+        {itens.map((o) => (
+          <li key={o.id} className="flex flex-col">
+            <span>
+              <span className="font-mono text-xs text-[#64748B]">{o.numero}</span> · {o.titulo}
+            </span>
+            <span className="text-xs font-semibold text-[#334155] dark:text-[#CBD5E1]">
+              Principal envolvido: {principalEnvolvido(o)} · Responsável pelo setor: {responsavelSetor}
+            </span>
+            <span className="text-xs text-[#64748B]">{textoJulgamento(o)}</span>
+          </li>
+        ))}
+        {itens.length === 0 ? <li className="text-[#64748B]">Nenhuma.</li> : null}
+      </ul>
+    </div>
+  );
+}
+
+/** Meta de atingimento de "% concluídas no prazo" usada no Resumo Geral. */
+const META_RESUMO = 97;
+const MESES_CURTOS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+/** Desloca um mês "AAAA-MM" em N meses. */
+function mesDeslocado(mes: string, n: number): string {
+  const [ano = "2026", mm = "1"] = mes.split("-");
+  const d = new Date(Number(ano), Number(mm) - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function rotuloMesCurto(mes: string): string {
+  const [ano = "", mm = "1"] = mes.split("-");
+  return `${MESES_CURTOS[Number(mm) - 1] ?? ""}/${ano}`;
+}
+
+function percentual(parte: number, total: number): number {
+  return total > 0 ? (parte / total) * 100 : 0;
+}
+
+/** Uma casa decimal, para comparar e exibir (evita "variação" de 0,0 por arredondamento). */
+function umaCasa(v: number): number {
+  return Math.round(v * 10) / 10;
+}
+
+function formatarPercentual(v: number): string {
+  return `${v.toFixed(1).replace(".", ",")}%`;
+}
+
+function formatarPontos(v: number): string {
+  return `${v.toFixed(1).replace(".", ",")} p.p.`;
+}
+
+/** "Mês anterior: X · ▲ Aumentou +Y" ou "▼ Diminuiu −Y"; "Sem variação" quando igual. */
+function textoEvolucao(
+  atual: number,
+  anterior: number,
+  formatarValor: (n: number) => string,
+  formatarDiferenca: (n: number) => string,
+): string {
+  const diff = umaCasa(atual - anterior);
+  const base = `Mês anterior: ${formatarValor(anterior)}`;
+  if (diff === 0) return `${base} · Sem variação`;
+  return diff > 0
+    ? `${base} · ▲ Aumentou +${formatarDiferenca(diff)}`
+    : `${base} · ▼ Diminuiu −${formatarDiferenca(Math.abs(diff))}`;
+}
+
+/** Motivos mais recorrentes: a descrição de cada parte julgada, contada uma vez por ocorrência. */
+function motivosMaisRecorrentes(lista: Ocorrencia[]): { texto: string; total: number }[] {
+  const contagem = new Map<string, { texto: string; total: number }>();
+  for (const o of lista) {
+    const vistos = new Set<string>();
+    for (const p of itensJulgamentoDe(o)) {
+      const texto = p.descricao.trim();
+      const chave = normalizarSetor(texto);
+      if (!chave || vistos.has(chave)) continue;
+      vistos.add(chave);
+      const atual = contagem.get(chave);
+      if (atual) atual.total += 1;
+      else contagem.set(chave, { texto, total: 1 });
+    }
+  }
+  return [...contagem.values()].sort((a, b) => b.total - a.total).slice(0, 3);
+}
+
+/**
+ * Resumo Geral (para apresentação): evolução do setor frente ao mês anterior, destaques da
+ * equipe frente à meta, motivos mais recorrentes e comparativo dos últimos meses.
+ */
+function ResumoGeral({
+  tarefas,
+  ocorrencias,
+  colaboradores,
+  setores,
+  mesInicial,
+  setorInicial,
+  atualizando,
+  onAtualizar,
+}: {
+  tarefas: TarefaGestta[];
+  ocorrencias: Ocorrencia[];
+  colaboradores: { nome: string; nivelAcesso?: string; setor?: string; setoresLiderados?: string[] }[];
+  setores: string[];
+  mesInicial: string;
+  setorInicial: string;
+  atualizando: boolean;
+  onAtualizar: () => void;
+}) {
+  const [mes, setMes] = useState(mesInicial);
+  const [setor, setSetor] = useState(setorInicial);
+  /** Card de Reclamações ou Multas aberto na lista de detalhes. */
+  const [ocorrenciasAberto, setOcorrenciasAberto] = useState<{ sigla: string; titulo: string } | null>(null);
+  /** Líder de setor do setor mostrado (responsável pelo setor nas listas). */
+  const gestorSetor = gestorDoSetorNoCatalogo(colaboradores, setor);
+
+  const tarefasDoSetor = useMemo(() => {
+    const alvo = normalizarSetor(unificarSetor(setor));
+    return tarefas.filter((t) => normalizarSetor(unificarSetor(t.departamento)) === alvo);
+  }, [tarefas, setor]);
+
+  const atual = calcularMetricas(tarefasDoSetor, mes);
+  const anterior = calcularMetricas(tarefasDoSetor, mesAnterior(mes));
+  const pctAtual = umaCasa(percentual(atual.noPrazo, atual.total));
+  const pctAnterior = umaCasa(percentual(anterior.noPrazo, anterior.total));
+
+  const destaques = useMemo(() => {
+    const porPessoa = agruparMetricas(tarefasDoSetor, mes, "responsavel")
+      .map((g) => ({ nome: g.nome, pct: percentual(g.metricas.noPrazo, g.metricas.total), total: g.metricas.total }))
+      .filter((p) => p.total > 0)
+      .sort((a, b) => b.pct - a.pct);
+    return {
+      superaram: porPessoa.filter((p) => umaCasa(p.pct) >= META_RESUMO).slice(0, 2),
+      abaixo: [...porPessoa].reverse().filter((p) => umaCasa(p.pct) < META_RESUMO).slice(0, 2),
+    };
+  }, [tarefasDoSetor, mes]);
+
+  const comparativo = useMemo(
+    () =>
+      Array.from({ length: 6 }, (_, i) => mesDeslocado(mes, i - 5)).map((m) => {
+        const mm = calcularMetricas(tarefasDoSetor, m);
+        return {
+          mes: m,
+          total: mm.total,
+          anterior: calcularMetricas(tarefasDoSetor, mesDeslocado(m, -1)).total,
+          pct: umaCasa(percentual(mm.noPrazo, mm.total)),
+        };
+      }),
+    [tarefasDoSetor, mes],
+  );
+
+  // Multas, reclamações e NCs do setor (todas as competências, como nos cards de Por Setor).
+  const multas = useMemo(() => ocorrenciasDoSetorETipo(ocorrencias, setor, "MT"), [ocorrencias, setor]);
+  const reclamacoes = useMemo(() => ocorrenciasDoSetorETipo(ocorrencias, setor, "RC"), [ocorrencias, setor]);
+  const negligencia = multas.filter((o) =>
+    itensJulgamentoDe(o).some((p) => categoriasDaParte(p).includes("negligencia")),
+  ).length;
+  const outrosJulgamentos = multas.filter((o) =>
+    itensJulgamentoDe(o).some((p) => categoriasDaParte(p).some((c) => c !== "negligencia")),
+  ).length;
+  const procedentes = reclamacoes.filter(
+    (o) => o.procedencia === "procedente" || o.procedencia === "parcialmente_procedente",
+  ).length;
+  const improcedentes = reclamacoes.filter((o) => o.procedencia === "nao_procedente").length;
+  const rcProcedentes = reclamacoes.filter(
+    (o) => o.procedencia === "procedente" || o.procedencia === "parcialmente_procedente",
+  );
+  const rcImprocedentes = reclamacoes.filter((o) => o.procedencia === "nao_procedente");
+  const mtNegligencia = multas.filter((o) =>
+    itensJulgamentoDe(o).some((p) => categoriasDaParte(p).includes("negligencia")),
+  );
+  const mtOutros = multas.filter((o) =>
+    itensJulgamentoDe(o).some((p) => categoriasDaParte(p).some((c) => c !== "negligencia")),
+  );
+
+  // Modo apresentação: tela cheia e sem a barra lateral (classe na página, desfeita ao sair).
+  const [apresentando, setApresentando] = useState(false);
+  useEffect(() => {
+    const aoMudarTelaCheia = () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.classList.remove("modo-apresentacao");
+        setApresentando(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", aoMudarTelaCheia);
+    return () => {
+      document.removeEventListener("fullscreenchange", aoMudarTelaCheia);
+      document.documentElement.classList.remove("modo-apresentacao");
+    };
+  }, []);
+  const alternarApresentacao = () => {
+    if (apresentando) {
+      document.documentElement.classList.remove("modo-apresentacao");
+      setApresentando(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    document.documentElement.classList.add("modo-apresentacao");
+    setApresentando(true);
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+
+  return (
+    <div className="space-y-6">
+      <style>{`html.modo-apresentacao aside, html.modo-apresentacao [data-barra-superior], html.modo-apresentacao [data-nav-secoes] { display: none !important; } html.modo-apresentacao .lg\\:pl-64 { padding-left: 0 !important; }`}</style>
+      <header className="space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#64748B]">Medição · Resumo geral</p>
+        <h2 className="text-2xl font-semibold text-[#1F2937] dark:text-white">Indicadores – {setor}</h2>
+        <p className="text-sm text-[#64748B]">
+          Resumo geral do setor {setor}: evolução frente ao mês anterior, destaques da equipe e histórico de tarefas.
+        </p>
+      </header>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#D9E0EA] bg-white p-4">
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs text-[#64748B]">Competência</Label>
+          <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="w-[180px]" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs text-[#64748B]">Setor</Label>
+          <Select value={setor} onValueChange={setSetor}>
+            <SelectTrigger className="w-[240px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {setores.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button variant="outline" onClick={onAtualizar} disabled={atualizando}>
+          Atualizar
+        </Button>
+        <Button variant="outline" onClick={alternarApresentacao}>
+          {apresentando ? "Sair do modo apresentação" : "Modo apresentação"}
+        </Button>
+      </div>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white">
+          Evolução do setor × mês anterior ({rotuloMesCurto(mesAnterior(mes))})
+        </h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          <SummaryCard
+            label="Total de tarefas"
+            value={String(atual.total)}
+            valueClass="mt-3 text-[30px] font-semibold leading-none text-[#1F2937] dark:text-white"
+            accent="#1F2937"
+            footer={textoEvolucao(atual.total, anterior.total, String, String)}
+          />
+          <SummaryCard
+            label="% concluídas no prazo"
+            value={formatarPercentual(pctAtual)}
+            valueClass="mt-3 text-[30px] font-semibold leading-none"
+            accent="#059669"
+            style={{ color: "#059669" }}
+            footer={textoEvolucao(pctAtual, pctAnterior, formatarPercentual, formatarPontos)}
+          />
+          <SummaryCard
+            label="Abertas em atraso"
+            value={String(atual.abertasEmAtraso)}
+            valueClass="mt-3 text-[30px] font-semibold leading-none"
+            accent="#E11D48"
+            style={{ color: "#E11D48" }}
+            footer={textoEvolucao(atual.abertasEmAtraso, anterior.abertasEmAtraso, String, String)}
+          />
+          <SummaryCard
+            label="Concluídas no mês"
+            value={String(atual.concluidasNoMes)}
+            valueClass="mt-3 text-[30px] font-semibold leading-none text-[#1F2937] dark:text-white"
+            accent="#1F2937"
+            footer={textoEvolucao(atual.concluidasNoMes, anterior.concluidasNoMes, String, String)}
+          />
+          <CardAbertasFechadas
+            titulo="Reclamações"
+            siglaAbertas="RC"
+            siglaFechadas="RC"
+            abertas={procedentes}
+            fechadas={improcedentes}
+            rotuloAbertas="Procedentes"
+            rotuloFechadas="Improcedentes"
+            onClick={() => setOcorrenciasAberto({ sigla: "RC", titulo: "Reclamações" })}
+          />
+          <CardAbertasFechadas
+            titulo="Multas"
+            siglaAbertas="MT"
+            siglaFechadas="MT"
+            abertas={negligencia}
+            fechadas={outrosJulgamentos}
+            rotuloAbertas="Negligência"
+            rotuloFechadas="Outros julgamentos"
+            onClick={() => setOcorrenciasAberto({ sigla: "MT", titulo: "Multas" })}
+          />
+        </div>
+        <OcorrenciasSheet
+          aberto={ocorrenciasAberto}
+          lista={ocorrenciasAberto ? ocorrenciasDoSetorETipo(ocorrencias, setor, ocorrenciasAberto.sigla) : []}
+          setorLabel={setor}
+          responsavelSetor={gestorSetor}
+          onFechar={() => setOcorrenciasAberto(null)}
+        />
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white">Reclamações e multas julgadas</h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <ListaOcorrenciasDestaque titulo="Procedentes" cor="#D97706" itens={rcProcedentes} responsavelSetor={gestorSetor} />
+          <ListaOcorrenciasDestaque titulo="Improcedentes" cor="#2563EB" itens={rcImprocedentes} responsavelSetor={gestorSetor} />
+          <ListaOcorrenciasDestaque titulo="Negligência" cor="#E11D48" itens={mtNegligencia} responsavelSetor={gestorSetor} />
+          <ListaOcorrenciasDestaque titulo="Outros julgamentos" cor="#2563EB" itens={mtOutros} responsavelSetor={gestorSetor} />
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white">Destaques da equipe</h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+            <p className="text-xs font-semibold text-[#059669]">▲ Superaram a meta ({META_RESUMO}%)</p>
+            <ul className="mt-2 space-y-1 text-sm text-[#1F2937] dark:text-white">
+              {destaques.superaram.map((p) => (
+                <li key={p.nome}>
+                  {p.nome} · {formatarPercentual(p.pct)}
+                </li>
+              ))}
+              {destaques.superaram.length === 0 ? <li className="text-[#64748B]">Ninguém atingiu a meta no mês.</li> : null}
+            </ul>
+          </div>
+          <div className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+            <p className="text-xs font-semibold text-[#E11D48]">▼ Mais abaixo da meta</p>
+            <ul className="mt-2 space-y-1 text-sm text-[#1F2937] dark:text-white">
+              {destaques.abaixo.map((p) => (
+                <li key={p.nome}>
+                  {p.nome} · {formatarPercentual(p.pct)}
+                </li>
+              ))}
+              {destaques.abaixo.length === 0 ? <li className="text-[#64748B]">Ninguém abaixo da meta no mês.</li> : null}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white">Motivos mais recorrentes</h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[
+            { titulo: "Top 3 motivos de multas", lista: motivosMaisRecorrentes(multas) },
+            { titulo: "Top 3 motivos de reclamações", lista: motivosMaisRecorrentes(reclamacoes) },
+          ].map((bloco) => (
+            <div key={bloco.titulo} className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">{bloco.titulo}</p>
+              <ul className="mt-2 space-y-2 text-sm text-[#1F2937] dark:text-white">
+                {bloco.lista.map((m, i) => (
+                  <li key={m.texto} className="flex items-center justify-between gap-3">
+                    <span>
+                      <span className="font-semibold">{i + 1}º</span> {m.texto}
+                    </span>
+                    <span className="whitespace-nowrap font-semibold">
+                      {m.total} {m.total === 1 ? "ocorrência" : "ocorrências"}
+                    </span>
+                  </li>
+                ))}
+                {bloco.lista.length === 0 ? <li className="text-[#64748B]">Sem julgamentos registrados.</li> : null}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-white">Comparativo de tarefas e metas – meses anteriores</h3>
+        <div className="overflow-auto rounded-xl border border-[#D9E0EA] bg-white">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead className="bg-[#F1F5F9] text-left text-xs uppercase tracking-[0.08em] text-[#64748B] dark:bg-[#1E293B]">
+              <tr>
+                {["Mês", "Tarefas", "Evolução", "Meta", "Resultado", "Diferença", "Situação"].map((c) => (
+                  <th key={c} className="px-3 py-2 font-semibold">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {comparativo.map((linha) => {
+                const diff = linha.total - linha.anterior;
+                const diffPontos = umaCasa(linha.pct - META_RESUMO);
+                const atingiu = linha.pct >= META_RESUMO;
+                return (
+                  <tr key={linha.mes} className="border-t border-[#E9EEF5]">
+                    <td className="px-3 py-2 font-semibold">{rotuloMesCurto(linha.mes)}</td>
+                    <td className="px-3 py-2">{linha.total}</td>
+                    <td className={`px-3 py-2 ${diff > 0 ? "text-[#059669]" : diff < 0 ? "text-[#E11D48]" : ""}`}>
+                      {diff === 0 ? "Sem variação" : diff > 0 ? `▲ Aumentou +${diff}` : `▼ Diminuiu −${Math.abs(diff)}`}
+                    </td>
+                    <td className="px-3 py-2">{formatarPercentual(META_RESUMO)}</td>
+                    <td className="px-3 py-2">{formatarPercentual(linha.pct)}</td>
+                    <td className={`px-3 py-2 ${diffPontos >= 0 ? "text-[#059669]" : "text-[#E11D48]"}`}>
+                      {diffPontos >= 0 ? "+" : "−"}
+                      {formatarPontos(Math.abs(diffPontos))}
+                    </td>
+                    <td className={`px-3 py-2 font-semibold ${atingiu ? "text-[#059669]" : "text-[#E11D48]"}`}>
+                      {atingiu ? "✓ Atingiu" : "✗ Não atingiu"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Card com duas contagens: abertas (esquerda) e fechadas (direita), com a sigla de cada uma. */
+function CardAbertasFechadas({
+  titulo,
+  siglaAbertas,
+  siglaFechadas,
+  abertas,
+  fechadas,
+  onClick,
+  rotuloAbertas,
+  rotuloFechadas,
+}: {
+  titulo: string;
+  siglaAbertas: string;
+  siglaFechadas: string;
+  abertas: number;
+  fechadas: number;
+  onClick?: () => void;
+  /** Rótulo completo (ex.: "Procedentes"); sem ele, usa a sigla + "· Abertas/Fechadas". */
+  rotuloAbertas?: string;
+  rotuloFechadas?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="block w-full cursor-pointer rounded-xl text-left transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+    >
+    <div className="relative overflow-hidden rounded-xl border border-[#D9E0EA] bg-white p-4">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">{titulo}</p>
+      <div className="mt-3 grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs font-semibold text-[#E11D48]">{rotuloAbertas ?? `${siglaAbertas} · Abertas`}</p>
+          <p className="mt-2 text-[30px] font-semibold leading-none text-[#1F2937] dark:text-white">{abertas}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs font-semibold text-[#2563EB]">{rotuloFechadas ?? `${siglaFechadas} · Fechadas`}</p>
+          <p className="mt-2 text-[30px] font-semibold leading-none text-[#1F2937] dark:text-white">{fechadas}</p>
+        </div>
+      </div>
+    </div>
+    </button>
+  );
+}
+
+/**
+ * Julgamento de cada parte: descrição, classificação (multa) ou procedência (reclamação/NC) e a
+ * justificativa, quando houver. Sem partes julgadas: "—".
+ */
+function textoJulgamento(o: Ocorrencia): string {
+  const partes = itensJulgamentoDe(o);
+  if (partes.length === 0) return "—";
+  return partes
+    .map((p) => {
+      const cats = categoriasDaParte(p);
+      const rotulo = cats.length ? cats.map((c) => CATEGORIA_MULTA_LABELS[c]).join(", ") : PROCEDENCIA_LABELS[p.procedencia];
+      return `${p.descricao} — ${rotulo}${p.justificativa ? ` (${p.justificativa})` : ""}`;
+    })
+    .join("; ");
+}
+
+/** Principal envolvido: o responsável pelo processo (multa); senão, o responsável da ocorrência ou quem abriu. */
+function principalEnvolvido(o: Ocorrencia): string {
+  const rp = o.respostas["responsavel_processo"];
+  if (typeof rp === "string" && rp.trim()) return rp.trim();
+  if (o.responsavelNome && o.responsavelNome !== SETOR_RESPONSAVEL_OCORRENCIAS) return o.responsavelNome;
+  return o.abertaPorNome || "—";
+}
+
+/** Responsável pelo setor: o Líder de setor cadastrado para esse setor (nome, ou "—" se não houver). */
+function gestorDoSetorNoCatalogo(
+  colaboradores: { nome: string; nivelAcesso?: string; setor?: string; setoresLiderados?: string[] }[],
+  setor: string,
+): string {
+  const alvo = normalizarSetor(unificarSetor(setor));
+  const gestor = colaboradores.find(
+    (c) =>
+      c.nivelAcesso === NIVEL_LIDER_SETOR &&
+      [c.setor ?? "", ...(c.setoresLiderados ?? [])].some((s) => normalizarSetor(unificarSetor(s)) === alvo),
+  );
+  return gestor?.nome ?? "—";
+}
+
+/** Lista das ocorrências do card clicado (Multas, Reclamações ou NCs), com situação e setores. */
+function OcorrenciasSheet({
+  aberto,
+  lista,
+  setorLabel,
+  responsavelSetor,
+  onFechar,
+}: {
+  aberto: { sigla: string; titulo: string } | null;
+  lista: Ocorrencia[];
+  setorLabel: string;
+  responsavelSetor: string;
+  onFechar: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const sigla = aberto?.sigla;
+  useEffect(() => {
+    setBusca("");
+  }, [sigla]);
+  const filtrada = useMemo(() => {
+    const ordenada = [...lista].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const q = busca.trim().toLowerCase();
+    if (!q) return ordenada;
+    return ordenada.filter((o) =>
+      `${o.numero} ${o.titulo} ${o.abertaPorSetor} ${setoresEnvolvidosDe(o).join(" ")}`.toLowerCase().includes(q),
+    );
+  }, [lista, busca]);
+  const abertas = lista.filter((o) => o.status !== "encerrada").length;
+  const colunas = [
+    "Número",
+    "Título",
+    "Principal envolvido",
+    "Responsável pelo setor",
+    "Setor que abriu",
+    "Setores envolvidos",
+    "Situação",
+    "Julgamento",
+    "Etapa",
+    "Abertura",
+  ];
+
+  return (
+    <Sheet open={aberto !== null} onOpenChange={(o) => (o ? undefined : onFechar())}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 sm:max-w-[min(95vw,1200px)]">
+        <SheetHeader>
+          <SheetTitle>{aberto?.titulo}</SheetTitle>
+          <SheetDescription>
+            {lista.length} ocorrência(s) em {setorLabel} · {abertas} aberta(s), {lista.length - abertas} fechada(s)
+          </SheetDescription>
+        </SheetHeader>
+        <Input
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar por número, título ou setor"
+          className="mt-4"
+        />
+        <div className="mt-4 min-h-0 flex-1 overflow-auto rounded-md border border-[#CBD5E1]">
+          <table className="w-max min-w-full border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-[#E2E8F0] text-[#1F2937] dark:bg-[#1E293B] dark:text-white">
+              <tr>
+                {colunas.map((c) => (
+                  <th key={c} className="whitespace-nowrap border border-[#CBD5E1] px-2 py-1.5 text-left font-semibold">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtrada.map((o) => (
+                <tr key={o.id} className="odd:bg-transparent even:bg-[#94A3B8]/10">
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">{o.numero}</td>
+                  <td className="border border-[#CBD5E1]/60 px-2 py-1">{o.titulo}</td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">{principalEnvolvido(o)}</td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">{responsavelSetor}</td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">{o.abertaPorSetor || "—"}</td>
+                  <td className="border border-[#CBD5E1]/60 px-2 py-1">{setoresEnvolvidosDe(o).join(", ") || "—"}</td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">
+                    {o.status === "encerrada" ? "Fechada" : "Aberta"}
+                  </td>
+                  <td className="min-w-[260px] border border-[#CBD5E1]/60 px-2 py-1">{textoJulgamento(o)}</td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">
+                    {o.subetapaAtualNome || o.macroAtual}
+                  </td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">
+                    {o.createdAt ? new Date(String(o.createdAt)).toLocaleDateString("pt-BR") : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtrada.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#64748B]">Nenhuma ocorrência.</p>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function SummaryCard({ label, value, valueClass, accent, footer, style }: SummaryCardProps) {
   return (
     <div className="relative overflow-hidden rounded-xl border border-[#D9E0EA] bg-white p-4">
@@ -557,6 +1213,10 @@ function Indicadores() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [setorFiltro, setSetorFiltro] = useState("todos");
+  /** Ocorrências para os cards de Multas, Reclamações e NCs (abertas e fechadas) no Por Setor. */
+  const ocorrenciasPainel = useAsync(listarOcorrencias, []);
+  /** Card de Multas, Reclamações ou NCs aberto na lista de ocorrências. */
+  const [ocorrenciasAberto, setOcorrenciasAberto] = useState<{ sigla: string; titulo: string } | null>(null);
   /** Setor da seção Por Colaborador: restringe a lista de colaboradores e a tabela. */
   const [setorDoColaborador, setSetorDoColaborador] = useState("todos");
   const [aba, setAba] = useState("visao-geral");
@@ -1293,7 +1953,7 @@ function Indicadores() {
   return (
     <PanelShell wide>
       <div className="indicadores-page">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className={`mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between ${secao === "resumo-geral" ? "hidden" : ""}`}>
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#64748B]">
               Medição
@@ -1311,6 +1971,7 @@ function Indicadores() {
 
         <nav
           aria-label="Seções de indicadores"
+          data-nav-secoes
           className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E0EA] bg-white p-1.5"
         >
           {SECOES_INDICADORES.filter(
@@ -1362,7 +2023,7 @@ function Indicadores() {
           ) : null}
         </nav>
 
-        {secao !== "importar" ? (
+        {secao !== "importar" && secao !== "resumo-geral" ? (
         <>
         <div className="mt-6 flex flex-wrap items-end gap-4 rounded-xl border border-[#D9E0EA] bg-white p-4">
           <div className="flex flex-col gap-1.5">
@@ -1527,9 +2188,41 @@ function Indicadores() {
           carregando={zerando}
           onConfirmar={() => void confirmarZerar()}
         />
-        <CardsTarefas metricas={metricasTarefas} tarefas={tarefasFiltradas} mes={mesEscolhido} orientacoes={orientacoesNoMes} />
-        {mostrarAtendimentos ? (
-          <section className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <CardsTarefas metricas={metricasTarefas} tarefas={tarefasFiltradas} mes={mesEscolhido} orientacoes={orientacoesNoMes}>
+          {secao === "por-setor" && (() => {
+            const contagens = contarOcorrenciasDoSetor(ocorrenciasPainel.data ?? [], setorFiltro);
+            return (
+              <>
+                <CardAbertasFechadas
+                  titulo="Multas"
+                  siglaAbertas="MA"
+                  siglaFechadas="MF"
+                  abertas={contagens.multas.abertas}
+                  fechadas={contagens.multas.fechadas}
+                  onClick={() => setOcorrenciasAberto({ sigla: "MT", titulo: "Multas" })}
+                />
+                <CardAbertasFechadas
+                  titulo="Reclamações"
+                  siglaAbertas="RC-A"
+                  siglaFechadas="RC-F"
+                  abertas={contagens.reclamacoes.abertas}
+                  fechadas={contagens.reclamacoes.fechadas}
+                  onClick={() => setOcorrenciasAberto({ sigla: "RC", titulo: "Reclamações" })}
+                />
+                <CardAbertasFechadas
+                  titulo="Não Conformidades"
+                  siglaAbertas="NC-A"
+                  siglaFechadas="NC-F"
+                  abertas={contagens.nc.abertas}
+                  fechadas={contagens.nc.fechadas}
+                  onClick={() => setOcorrenciasAberto({ sigla: "NC", titulo: "Não Conformidades" })}
+                />
+              </>
+            );
+          })()}
+          {mostrarAtendimentos ? (
+          <>
+            {/* Mesma grade dos cards de tarefas: Atendimentos e Orientação completam a linha. */}
             <button
               type="button"
               onClick={() => setAtendimentosAberto(true)}
@@ -1580,8 +2273,16 @@ function Indicadores() {
                 />
               </button>
             ) : null}
-          </section>
-        ) : null}
+          </>
+          ) : null}
+        </CardsTarefas>
+        <OcorrenciasSheet
+          aberto={ocorrenciasAberto}
+          lista={ocorrenciasAberto ? ocorrenciasDoSetorETipo(ocorrenciasPainel.data ?? [], setorFiltro, ocorrenciasAberto.sigla) : []}
+          setorLabel={setorFiltro === "todos" ? "todos os setores" : setorFiltro}
+          responsavelSetor={setorFiltro === "todos" ? "—" : gestorDoSetorNoCatalogo(catalogo.colaboradores, setorFiltro)}
+          onFechar={() => setOcorrenciasAberto(null)}
+        />
         <DetalheTarefasSheet
           aberto={orientacaoAberta ? { chave: "orientacao", label: "Registro de Orientação" } : null}
           tarefas={tarefasOrientacao}
@@ -1654,6 +2355,17 @@ function Indicadores() {
             <OcorrenciasIndicadores />
           </TabsContent>
         </Tabs>
+        ) : secao === "resumo-geral" ? (
+          <ResumoGeral
+            tarefas={tarefas}
+            ocorrencias={ocorrenciasPainel.data ?? []}
+            colaboradores={catalogo.colaboradores}
+            setores={setoresDoFiltro.filter((s) => s !== "todos")}
+            mesInicial={mesEscolhido}
+            setorInicial={setorFiltro !== "todos" ? setorFiltro : (setoresDoFiltro[0] ?? "")}
+            atualizando={atualizando}
+            onAtualizar={() => void atualizarDados()}
+          />
         ) : secao === "importar" && podeGerenciar ? (
           <div className="space-y-6">
             <ImportadorTarefas

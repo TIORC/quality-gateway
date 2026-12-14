@@ -83,6 +83,7 @@ import {
   RETORNO_PARCIAL_ACAO,
   salvarParecerApuracao,
   adicionarSetoresEnvolvidos,
+  reabrirOcorrencia,
   CHAVE_SITUACAO_PLANILHA,
   removerSetorEnvolvido,
 } from "@/lib/ocorrencias-crud";
@@ -107,6 +108,7 @@ import {
   podeVerInternos,
   papelNaOcorrencia,
   podeAlterarSetoresEnvolvidos,
+  podeReabrirOcorrencia,
   veVisaoCompleta,
 } from "@/lib/ocorrencias-permissoes";
 import { traduzErro } from "@/lib/organizacao";
@@ -605,6 +607,17 @@ function DetalheCorpo({
       toast.error(traduzErro(e).message);
     } finally {
       setSalvandoImpedimento(false);
+    }
+  }
+
+  async function reabrirEncerrada() {
+    if (!window.confirm("Reabrir esta ocorrência? Ela volta para Em andamento, na etapa atual.")) return;
+    try {
+      await reabrirOcorrencia(o, session);
+      toast.success("Ocorrência reaberta.");
+      await recarregar();
+    } catch (e) {
+      toast.error(traduzErro(e).message);
     }
   }
 
@@ -1283,6 +1296,22 @@ function DetalheCorpo({
                     {parecerSalvo?.texto || "Não registrado."}
                   </p>
                 )}
+              </section>
+            )}
+
+            {podeReabrirOcorrencia(session, o) && (
+              <section className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+                  Reabertura
+                </h3>
+                <p className="mt-1 text-[12px] text-[#64748B]">
+                  Volta a ocorrência para Em andamento, na etapa em que estava.
+                </p>
+                <div className="mt-2">
+                  <Button type="button" variant="outline" onClick={() => void reabrirEncerrada()}>
+                    Reabrir ocorrência
+                  </Button>
+                </div>
               </section>
             )}
 

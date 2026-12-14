@@ -75,7 +75,7 @@ export function BarraSuperior({ session, onAbrirMenu, onSair }: BarraSuperiorPro
   const data = formatoData.format(agora);
 
   return (
-    <header className="bg-brand-gradient sticky top-0 z-30 border-b border-brand-line">
+    <header data-barra-superior className="bg-brand-gradient sticky top-0 z-30 border-b border-brand-line">
       <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button

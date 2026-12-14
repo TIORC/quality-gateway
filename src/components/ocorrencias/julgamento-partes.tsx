@@ -14,9 +14,15 @@ import { Textarea } from "@/components/ui/textarea";
 import type { UserSession } from "@/lib/auth";
 import { traduzErro } from "@/lib/organizacao";
 import {
+  CATEGORIAS_MULTA,
+  CATEGORIA_MULTA_LABELS,
   PROCEDENCIA_LABELS,
+  categoriasDaParte,
+  ehTipoNaoConformidade,
+  rotulosCategoriasDaParte,
   idCurto,
   itensJulgamentoDe,
+  prefixoNumeroTipo,
   procedenciaDosItens,
   type ItemJulgamento,
   type Ocorrencia,
@@ -43,6 +49,10 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
   const podeEditar = editavel && (!jaRegistrado || gerencia);
   const [itens, setItens] = useState<ItemJulgamento[]>(salvos.length > 0 ? salvos : [parteNova()]);
   const [salvando, setSalvando] = useState(false);
+  // Multas (MT): cada parte é classificada por categoria, não como procedente/não-procedente.
+  const ehMulta = prefixoNumeroTipo({ nome: o.tipoNome }) === "MT";
+  // Na Não Conformidade a etapa é a "Validação dos Líderes" (não um julgamento).
+  const ehNc = ehTipoNaoConformidade({ nome: o.tipoNome });
 
   function atualizar(id: string, mudanca: Partial<ItemJulgamento>) {
     setItens((atual) => atual.map((i) => (i.id === id ? { ...i, ...mudanca } : i)));
@@ -66,11 +76,16 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
   return (
     <section className="rounded-xl border border-[#D9E0EA] bg-white p-4">
       <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-        Validação — procedência por parte
+        {ehMulta
+          ? "Julgamento da multa — classificação por parte"
+          : ehNc
+            ? "Validação dos Líderes — procedência por parte"
+            : "Julgamento — procedência por parte"}
       </h3>
       <p className="mt-1 text-[13px] text-[#64748B]">
-        Separe a reclamação em partes e marque cada uma como procedente ou não-procedente. O solicitante
-        verá o resultado em tempo real.
+        {ehMulta
+          ? "Separe a multa em partes e classifique cada uma conforme o julgamento, marcando quantas categorias forem necessárias. O solicitante verá o resultado em tempo real."
+          : "Separe a reclamação em partes e marque cada uma como procedente ou não-procedente. O solicitante verá o resultado em tempo real."}
       </p>
 
       {podeEditar ? (
@@ -84,6 +99,35 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
                 value={item.descricao}
                 onChange={(e) => atualizar(item.id, { descricao: e.target.value })}
               />
+              {ehMulta ? (
+                <div role="group" aria-label="Classificação da parte" className="flex flex-wrap gap-1.5">
+                  {CATEGORIAS_MULTA.map((categoria) => {
+                    const selecionadas = categoriasDaParte(item);
+                    const ativo = selecionadas.includes(categoria);
+                    return (
+                      <button
+                        key={categoria}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() =>
+                          atualizar(item.id, {
+                            categorias: ativo
+                              ? selecionadas.filter((c) => c !== categoria)
+                              : [...selecionadas, categoria],
+                          })
+                        }
+                        className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                          ativo
+                            ? "border-[#1E3A8A] bg-[#1E3A8A] text-white"
+                            : "border-[#D9E0EA] bg-white text-[#64748B] hover:text-[#334155]"
+                        }`}
+                      >
+                        {CATEGORIA_MULTA_LABELS[categoria]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
               <div
                 role="radiogroup"
                 aria-label="Procedência da parte"
@@ -121,6 +165,7 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
                   );
                 })}
               </div>
+              )}
               {itens.length > 1 && (
                 <Button
                   type="button"
@@ -137,9 +182,13 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
                 rows={2}
                 maxLength={1000}
                 placeholder={
-                  item.procedencia === "procedente"
-                    ? "Por que esta parte foi procedente?"
-                    : "Por que esta parte foi não-procedente?"
+                  ehMulta
+                    ? categoriasDaParte(item).length
+                      ? `Por que esta parte foi classificada como ${rotulosCategoriasDaParte(item)}?`
+                      : "Por que esta parte foi classificada assim?"
+                    : item.procedencia === "procedente"
+                      ? "Por que esta parte foi procedente?"
+                      : "Por que esta parte foi não-procedente?"
                 }
                 value={item.justificativa ?? ""}
                 onChange={(e) => atualizar(item.id, { justificativa: e.target.value })}
@@ -157,12 +206,14 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
           </button>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <p className="text-[12px] text-[#475569]">
-              Resultado geral:{" "}
-              <span className="font-semibold">
-                {PROCEDENCIA_LABELS[resultadoGeral]}
-              </span>
-            </p>
+            {!ehMulta && (
+              <p className="text-[12px] text-[#475569]">
+                Resultado geral:{" "}
+                <span className="font-semibold">
+                  {PROCEDENCIA_LABELS[resultadoGeral]}
+                </span>
+              </p>
+            )}
             <Button
               type="button"
               size="sm"
@@ -195,12 +246,16 @@ export function JulgamentoPartes({ ocorrencia: o, session, editavel, gerencia, o
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      i.procedencia === "procedente"
-                        ? "bg-[#ECFDF5] text-[#065F46]"
-                        : "bg-[#FDECEE] text-[#991A1A]"
+                      ehMulta
+                        ? "bg-[#EEF2FF] text-[#1E3A8A]"
+                        : i.procedencia === "procedente"
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "bg-[#FDECEE] text-[#991A1A]"
                     }`}
                   >
-                    {PROCEDENCIA_LABELS[i.procedencia]}
+                    {ehMulta && categoriasDaParte(i).length
+                      ? rotulosCategoriasDaParte(i)
+                      : PROCEDENCIA_LABELS[i.procedencia]}
                   </span>
                 </li>
               ))}

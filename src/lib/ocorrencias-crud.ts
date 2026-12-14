@@ -22,6 +22,10 @@ import {
   cienciasDe,
   setoresSemCiencia,
   PROCEDENCIA_LABELS,
+  categoriasDaParte,
+  rotulosCategoriasDaParte,
+  CATEGORIA_MULTA_LABELS,
+  type CategoriaMulta,
   PRIORIDADE_LABELS,
   type PrioridadeOcorrencia,
   SETOR_RESPONSAVEL_OCORRENCIAS,
@@ -85,12 +89,15 @@ import {
   str,
   type EventoLinha,
 } from "@/lib/ocorrencias-base";
-import { NIVEL_GESTOR_QUALIDADE, normalizarSetor } from "@/lib/niveis-acesso";
+import { NIVEL_GESTOR_QUALIDADE, NIVEL_LIDER_SETOR, normalizarSetor } from "@/lib/niveis-acesso";
+import type { Colaborador } from "@/lib/dados";
+import { criarPlano } from "@/lib/planos-crud";
 import { lojaSupabase, type LojaOcorrencias } from "@/lib/ocorrencias-loja";
 import {
   podeAlterarSetoresEnvolvidos,
   podeConfigurarOcorrencias,
   podeEscreverParecerJulgamento,
+  podeReabrirOcorrencia,
 } from "@/lib/ocorrencias-permissoes";
 
 type Rec = Record<string, unknown>;
@@ -1263,15 +1270,21 @@ export async function salvarItensJulgamento(
   sessao: UserSession | null,
   loja: LojaOcorrencias = lojaSupabase,
 ): Promise<void> {
+  // Multas: cada parte recebe uma classificação (negligência, imperícia…) em vez de procedente/não.
+  const ehMulta = prefixoNumeroTipo({ nome: o.tipoNome }) === "MT";
   const limpos = itens.map((i) => ({
     ...i,
     descricao: i.descricao.trim(),
     justificativa: (i.justificativa ?? "").trim(),
+    ...(ehMulta ? { procedencia: "procedente" as const } : {}),
   }));
   if (limpos.length === 0) throw new Error("Inclua ao menos uma parte no julgamento.");
   if (limpos.some((i) => !i.descricao)) throw new Error("Descreva cada parte do julgamento.");
   if (limpos.some((i) => i.descricao.length > LIMITE_TEXTO_OCORRENCIA)) {
     throw new Error(`Cada parte pode ter no máximo ${LIMITE_TEXTO_OCORRENCIA} caracteres.`);
+  }
+  if (ehMulta && limpos.some((i) => categoriasDaParte(i).length === 0)) {
+    throw new Error("Classifique cada parte da multa (negligência, imperícia, falha do cliente, força maior ou falha do processo).");
   }
   const procedencia = procedenciaDosItens(limpos) as Exclude<ProcedenciaOcorrencia, "pendente">;
   const jaHavia = itensJulgamentoDe(o).length > 0;
@@ -1283,7 +1296,7 @@ export async function salvarItensJulgamento(
   const resumo = limpos
     .map(
       (i) =>
-        `${PROCEDENCIA_LABELS[i.procedencia]}: ${i.descricao}` +
+        `${ehMulta && categoriasDaParte(i).length ? rotulosCategoriasDaParte(i) : PROCEDENCIA_LABELS[i.procedencia]}: ${i.descricao}` +
         (i.justificativa ? ` — Motivo: ${i.justificativa}` : ""),
     )
     .join("\n");
@@ -1313,6 +1326,145 @@ export async function salvarItensJulgamento(
     autor,
     loja, o.id,
   ).catch(() => undefined);
+
+  // Multa: o primeiro julgamento abre as ações de cada classificação (não repete ao editar).
+  if (ehMulta && !jaHavia) {
+    const falhas = await abrirAcoesDaMulta(o, limpos, sessao, loja);
+    if (falhas.length) {
+      throw new Error(`Julgamento salvo, mas algumas ações não foram abertas: ${falhas.join(" ")}`);
+    }
+  }
+}
+
+const ORIGEM_PLANO_OCORRENCIA = "Ocorrência";
+const PRAZO_ACAO_AUTOMATICA_DIAS = 15;
+const ORIGEM_NC_MULTA = "Multa";
+
+/** Gestor do setor: o Líder de setor que lidera esse setor (o primeiro, se houver mais de um). */
+function gestorDoSetor(colaboradores: Colaborador[], setor: string): Colaborador | undefined {
+  const alvo = normalizarSetor(setor);
+  return colaboradores.find(
+    (c) =>
+      c.nivelAcesso === NIVEL_LIDER_SETOR &&
+      [c.setor, ...(c.setoresLiderados ?? [])].some((s) => normalizarSetor(s) === alvo),
+  );
+}
+
+/** Abre um plano de ação para o gestor do setor. Devolve o motivo da falha, se houver. */
+async function abrirPlanoDaMulta(
+  o: Ocorrencia,
+  colaboradores: Colaborador[],
+  setor: string,
+  titulo: string,
+  descricao: string,
+  sessao: UserSession | null,
+): Promise<string | null> {
+  const gestor = gestorDoSetor(colaboradores, setor);
+  if (!gestor) return `${titulo}: o setor ${setor} não tem gestor cadastrado, o plano não foi criado.`;
+  const prazo = new Date(Date.now() + PRAZO_ACAO_AUTOMATICA_DIAS * 86_400_000).toISOString().slice(0, 10);
+  await criarPlano(
+    {
+      titulo,
+      descricao,
+      origem: ORIGEM_PLANO_OCORRENCIA,
+      origemOutros: o.numero,
+      setor,
+      prioridade: "Média",
+      responsavelId: gestor.id,
+      responsavelNome: gestor.nome,
+      responsavelEmail: gestor.email ?? "",
+      seguidoresIds: [],
+      seguidoresEmails: [],
+      prazo,
+      vinculoTipo: "ocorrencia",
+      vinculoId: o.id,
+    },
+    sessao,
+  );
+  return null;
+}
+
+/** Abre uma Não Conformidade a partir da multa (falha do processo). */
+async function abrirNcDaMulta(
+  o: Ocorrencia,
+  descricao: string,
+  sessao: UserSession | null,
+  loja: LojaOcorrencias,
+): Promise<void> {
+  const tipos = await listarTipos();
+  const tipo = tipos.find((t) => t.ativo && ehTipoNaoConformidade(t));
+  if (!tipo) throw new Error('Tipo de ocorrência "Não Conformidade" não encontrado ou inativo.');
+  const versoes = await carregarUltimasVersoes(tipo.id);
+  await abrirOcorrencia(
+    {
+      tipo,
+      formularioVersao: versoes.formularioVersao,
+      fluxoVersao: versoes.fluxoVersao,
+      titulo: `Falha do processo — multa ${o.numero}`,
+      respostas: {
+        area_envolvida: setoresEnvolvidosDe(o).join(", "),
+        descricao_nc: descricao,
+        consequencia: "",
+        sugestao_solucao: "",
+        origem_nc: ORIGEM_NC_MULTA,
+        ocorrencia_origem_id: o.id,
+        ocorrencia_origem_numero: o.numero,
+      },
+    },
+    sessao,
+    loja,
+  );
+}
+
+/**
+ * Abre as ações automáticas do julgamento da multa, uma por classificação:
+ * Negligência → plano do RH; Imperícia → plano de treinamento por setor envolvido;
+ * Falha do cliente → plano do Financeiro; Falha do processo → NC. Força maior não abre ação.
+ * Devolve as falhas (para avisar quem julgou), sem desfazer o julgamento.
+ */
+async function abrirAcoesDaMulta(
+  o: Ocorrencia,
+  partes: ItemJulgamento[],
+  sessao: UserSession | null,
+  loja: LojaOcorrencias,
+): Promise<string[]> {
+  const falhas: string[] = [];
+  const colaboradores = await carregarColaboradores().catch(() => [] as Colaborador[]);
+  const categorias = new Set(partes.flatMap((p) => categoriasDaParte(p)));
+  const cabecalho = `Gerado pelo julgamento da multa ${o.numero}.`;
+  const descricoesDe = (c: CategoriaMulta) =>
+    partes
+      .filter((p) => categoriasDaParte(p).includes(c))
+      .map((p) => `- ${p.descricao}`)
+      .join("\n");
+
+  for (const categoria of categorias) {
+    const rotulo = CATEGORIA_MULTA_LABELS[categoria];
+    const descricao = `${cabecalho}\n\nPartes classificadas como ${rotulo}:\n${descricoesDe(categoria)}`;
+    try {
+      if (categoria === "negligencia") {
+        const falha = await abrirPlanoDaMulta(o, colaboradores, "RH", `Negociação — ${rotulo} (${o.numero})`, descricao, sessao);
+        if (falha) falhas.push(falha);
+      } else if (categoria === "falha_cliente") {
+        const falha = await abrirPlanoDaMulta(o, colaboradores, "Financeiro", `Negociação com o cliente — ${rotulo} (${o.numero})`, descricao, sessao);
+        if (falha) falhas.push(falha);
+      } else if (categoria === "impericia") {
+        const setores = setoresEnvolvidosDe(o);
+        if (setores.length === 0) {
+          falhas.push(`${rotulo}: a ocorrência não tem setor envolvido, nenhum treinamento foi criado.`);
+        }
+        for (const setor of setores) {
+          const falha = await abrirPlanoDaMulta(o, colaboradores, setor, `Treinamento — ${rotulo} (${o.numero})`, descricao, sessao);
+          if (falha) falhas.push(falha);
+        }
+      } else if (categoria === "falha_processo") {
+        await abrirNcDaMulta(o, descricoesDe(categoria), sessao, loja);
+      }
+    } catch (e) {
+      falhas.push(`${rotulo}: ${traduzErro(e).message}`);
+    }
+  }
+  return falhas;
 }
 
 /**
@@ -2334,6 +2486,34 @@ export async function registrarCiencia(
       subetapa: o.subetapaAtualNome,
       de: "",
       para: setor,
+      comentario: "",
+      anexos: [],
+    },
+    loja,
+  );
+}
+
+/** Reabre uma ocorrência encerrada: volta para "Em andamento", na etapa em que estava. */
+export async function reabrirOcorrencia(
+  o: Ocorrencia,
+  sessao: UserSession | null,
+  loja: LojaOcorrencias = lojaSupabase,
+): Promise<void> {
+  if (!podeReabrirOcorrencia(sessao, o)) {
+    throw new Error("Só a Qualidade e o Desenvolvedor do Sistema podem reabrir ocorrências.");
+  }
+  if (o.status !== "encerrada") throw new Error("A ocorrência não está encerrada.");
+  const autor = autorDe(sessao);
+  await loja.atualizarOcorrencia(o.id, { status: "em_andamento", encerrada_em: null });
+  await registrarHistorico(
+    o.id,
+    autor,
+    {
+      acao: "Ocorrência reaberta",
+      macro: o.macroAtual,
+      subetapa: o.subetapaAtualNome,
+      de: "Encerrada",
+      para: "Em andamento",
       comentario: "",
       anexos: [],
     },

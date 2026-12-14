@@ -855,14 +855,18 @@ function FundoAnimado({ variante }: { variante: number }) {
   );
 }
 
-/** Colunas do kanban: cada uma reúne as etapas do metrô que ela representa. */
-const COLUNAS_KANBAN: { rotulo: string; etapas: string[] }[] = [
+/**
+ * Colunas do kanban: cada uma reúne as etapas do metrô que ela representa.
+ * A coluna "encerrado" é o arquivo: recebe as ocorrências encerradas, qualquer que seja a etapa.
+ */
+const COLUNAS_KANBAN: { rotulo: string; etapas: string[]; encerrado?: true }[] = [
   { rotulo: "Em aberto", etapas: ["abertura"] },
   { rotulo: "Apuração", etapas: ["apuracao"] },
   { rotulo: "Julgamento", etapas: ["julgamento"] },
   { rotulo: "Plano de ação", etapas: ["plano_acao", ETAPA_RETORNO_CLIENTE] },
   { rotulo: "Implementação", etapas: ["implementacao", "comunicacao"] },
   { rotulo: "Eficácia", etapas: ["avaliacao_eficacia"] },
+  { rotulo: "Encerrado", etapas: [], encerrado: true },
 ];
 
 /** Cards visíveis por coluna do kanban; o resto fica atrás de "Mostrar mais". */
@@ -899,8 +903,11 @@ function KanbanOcorrencias({
   if (carregando) {
     return <div className="py-12 text-center text-sm text-[#64748B]">Carregando ocorrências…</div>;
   }
-  const colunaDe =(o: Ocorrencia) =>
-    COLUNAS_KANBAN.findIndex((c) => c.etapas.includes(o.macroAtual));
+  const colunaEncerrado = COLUNAS_KANBAN.findIndex((c) => c.encerrado);
+  const colunaDe = (o: Ocorrencia) =>
+    o.status === "encerrada"
+      ? colunaEncerrado
+      : COLUNAS_KANBAN.findIndex((c) => c.etapas.includes(o.macroAtual));
   const porColuna = COLUNAS_KANBAN.map((_, i) =>
     ocorrencias.filter((o) => colunaDe(o) === i),
   );
@@ -2342,7 +2349,7 @@ function TipoDialog({
       etapasSalvas = etapasSalvas.filter((e) => e.id !== "julgamento");
     } else if (!julgamentoExistente) {
       const pos = etapasSalvas.findIndex((e) => e.id === "apuracao");
-      const julgamento: EtapaTipo = { id: "julgamento", nome: "Validação com o Líder", slaDias: 5 };
+      const julgamento: EtapaTipo = { id: "julgamento", nome: "Julgamento", slaDias: 5 };
       const idx = pos < 0 ? 0 : pos + 1;
       etapasSalvas = [...etapasSalvas.slice(0, idx), julgamento, ...etapasSalvas.slice(idx)];
     }

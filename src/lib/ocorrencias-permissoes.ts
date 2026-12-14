@@ -23,6 +23,14 @@ export type PapelOcorrencia =
  * Opera as ocorrências (puxar, aprovar, reprovar, movimentar, avaliar eficácia):
  * o Gestor da Qualidade, o setor da Qualidade e o Desenvolvedor do Sistema.
  */
+/** Reabrir uma ocorrência encerrada (volta para em andamento): Gestor, Desenvolvedor e setor da Qualidade. */
+export function podeReabrirOcorrencia(
+  sessao: UserSession | null | undefined,
+  o: Pick<Ocorrencia, "status">,
+): boolean {
+  return o.status === "encerrada" && podeOperarOcorrencias(sessao);
+}
+
 export function podeOperarOcorrencias(sessao: UserSession | null | undefined): boolean {
   if (!sessao) return false;
   if (ehAdministrador(sessao)) return true;
