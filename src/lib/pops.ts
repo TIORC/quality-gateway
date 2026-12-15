@@ -987,7 +987,7 @@ async function arquivarRevisao(pop: Pop, autor: { id: string; nome: string }): P
       revisao: pop.revisao,
       data_revisao: pop.dataRevisao ?? hojeIso(),
       observacao: pop.observacaoRevisao || "Versão inicial do procedimento.",
-      conteudo: { ...conteudoParaHistorico(pop), leitores } as unknown as Json,
+      conteudo: { ...conteudoParaHistorico(pop), leitores } as unknown as NonNullable<Json>,
       criado_por: autor.id,
       criado_por_nome: autor.nome,
     },

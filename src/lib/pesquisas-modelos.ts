@@ -52,7 +52,7 @@ function paraJson(dados: DadosModeloPesquisa) {
   return {
     titulo: dados.titulo,
     descricao: dados.descricao,
-    perguntas: dados.perguntas as unknown as Json,
+    perguntas: dados.perguntas as unknown as NonNullable<Json>,
     prazo_respostas: dados.prazoRespostas,
   };
 }
@@ -229,7 +229,7 @@ export async function registrarRespostaModelo(
 ): Promise<void> {
   const { error } = await exigirCloud()
     .from("pesquisas_respostas")
-    .insert({ modelo_id: modeloId, respostas: respostas as unknown as Json });
+    .insert({ modelo_id: modeloId, respostas: respostas as unknown as NonNullable<Json> });
   if (error) throw new Error(error.message);
 }
 
@@ -259,7 +259,7 @@ export async function removerRespostasDaPergunta(
     const { [perguntaId]: _removida, ...restante } = row.respostas as unknown as RespostaPesquisa;
     return cliente
       .from("pesquisas_respostas")
-      .update({ respostas: restante as unknown as Json })
+      .update({ respostas: restante as unknown as NonNullable<Json> })
       .eq("id", row.id);
   });
   const resultados = await Promise.all(atualizacoes);

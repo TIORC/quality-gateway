@@ -13,6 +13,7 @@ import { exigirCloud, lovableCloudConfigurado } from "@/integrations/supabase/cl
 import type { ColaboradorRow, UsuarioRow } from "@/integrations/supabase/db-types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { abrirSessaoCloud } from "@/lib/sessao-cloud.functions";
 
 export type UserRole = "admin" | "gestor" | "usuario";
 
@@ -150,6 +151,9 @@ export async function atualizarSessao(): Promise<UserSession | null> {
   if (!lovableCloudConfigurado) return atual;
   try {
     const client = exigirCloud();
+    // Sem sessão do Lovable Cloud o banco não sabe quem é a pessoa: pede novo login.
+    const { data: cloud } = await client.auth.getSession();
+    if (!cloud.session) return null;
     const colaborador = await buscarColaboradorVinculado(client, {
       id: atual.id,
       email: atual.email,
@@ -406,6 +410,25 @@ export async function login(
       };
     }
 
+    // Abre a sessão do Lovable Cloud: é ela que identifica a pessoa para o banco.
+    const cloud = await abrirSessaoCloud({ data: { email: emailNormalizado, senha } });
+    if (!cloud.ok) {
+      return {
+        ok: false,
+        error: "Não foi possível abrir a sessão agora. Tente novamente em instantes.",
+      };
+    }
+    const { error: erroSessao } = await client.auth.verifyOtp({
+      token_hash: cloud.tokenHash,
+      type: "email",
+    });
+    if (erroSessao) {
+      return {
+        ok: false,
+        error: "Não foi possível abrir a sessão agora. Tente novamente em instantes.",
+      };
+    }
+
     const usuario = usuarioDoRow(data);
     const sessionBase = buildSession({
       ...usuario,
@@ -467,8 +490,15 @@ export async function login(
 }
 
 /** Entrada e saída no log de atividade. Não bloqueia o login nem o logout se falhar. */
-function registrarAcessoNoLog(acao: "entrou" | "saiu", sessao: UserSession | null): void {
-  if (!sessao || !lovableCloudConfigurado) return;
+function registrarAcessoNoLog(
+  acao: "entrou" | "saiu",
+  sessao: UserSession | null,
+  depois?: () => void,
+): void {
+  if (!sessao || !lovableCloudConfigurado) {
+    depois?.();
+    return;
+  }
   const ator = sessao.colaboradorId || sessao.id || "";
   try {
     void exigirCloud()
@@ -486,17 +516,24 @@ function registrarAcessoNoLog(acao: "entrou" | "saiu", sessao: UserSession | nul
         ator_email: sessao.email ?? "",
       })
       .then(
-        () => undefined,
-        () => undefined,
+        () => depois?.(),
+        () => depois?.(),
       );
   } catch {
     // Log indisponível: segue normalmente.
+    depois?.();
   }
 }
 
 export function logout(): void {
   if (typeof window === "undefined") return;
-  registrarAcessoNoLog("saiu", getSession());
+  // Encerra a sessão do Lovable Cloud só depois de gravar a saída no log.
+  registrarAcessoNoLog("saiu", getSession(), () => {
+    if (!lovableCloudConfigurado) return;
+    void exigirCloud()
+      .auth.signOut()
+      .catch(() => undefined);
+  });
   window.localStorage.removeItem(SESSION_KEY);
 }
 

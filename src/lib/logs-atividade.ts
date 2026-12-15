@@ -62,7 +62,7 @@ export async function registrarLog(entrada: EntradaLog): Promise<void> {
         codigo: entrada.codigo ?? "",
         titulo: entrada.titulo ?? "",
         detalhe: entrada.detalhe ?? "",
-        dados: (entrada.dados ?? {}) as Json,
+        dados: (entrada.dados ?? {}) as NonNullable<Json>,
         ator_id: sessao?.colaboradorId || sessao?.id || "",
         ator_nome: sessao?.nome ?? "",
         ator_email: sessao?.email ?? "",
