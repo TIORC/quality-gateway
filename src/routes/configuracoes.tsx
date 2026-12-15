@@ -1656,7 +1656,7 @@ function GerirColaboradorDialog({
         nivelAcesso === NIVEL_LIDER_SETOR || nivelAcesso === NIVEL_GESTOR_QUALIDADE
           ? setoresLiderados.filter((nome) => nome !== setor)
           : [],
-      setoresAdicionais: setoresAdicionais.filter((nome) => nome !== setor),
+      setoresAdicionais: setoresAdicionais.filter((nome) => normalizarSetor(nome) !== normalizarSetor(setor)),
     };
     if (atual.cidade) atualizado.cidade = atual.cidade;
     if (grupos.length > 0) atualizado.grupos = grupos.join(", ");
@@ -1737,12 +1737,15 @@ function GerirColaboradorDialog({
                   >
                     <Checkbox
                       id={`gerir-setor-adicional-${item.id}`}
-                      checked={setoresAdicionais.includes(item.nome)}
+                      checked={setoresAdicionais.some((nome) => normalizarSetor(nome) === normalizarSetor(item.nome))}
                       onCheckedChange={(marcado) =>
                         setSetoresAdicionais((atual) =>
                           marcado === true
-                            ? [...atual.filter((nome) => nome !== item.nome), item.nome]
-                            : atual.filter((nome) => nome !== item.nome),
+                            ? [
+                                ...atual.filter((nome) => normalizarSetor(nome) !== normalizarSetor(item.nome)),
+                                item.nome,
+                              ]
+                            : atual.filter((nome) => normalizarSetor(nome) !== normalizarSetor(item.nome)),
                         )
                       }
                     />

@@ -464,13 +464,14 @@ interface SummaryCardProps {
 }
 
 /**
- * Setor do cadastro × setor do Gestta. "Fiscal" no cadastro vale para "Fiscal Maracás" e
- * "Fiscal Jaguaquara" (o Gestta separa por unidade); a igualdade também conta.
+ * Setor do cadastro × setor do Gestta: o nome tem que ser o mesmo (sem maiúsculas e acentos).
+ * Não há mais correspondência por prefixo: "Comercial" (setor próprio) não pode casar com
+ * "Comercial - Maracás" nem com "Comercial - Jaguaquara".
  */
 function setorDoCadastroCorresponde(setorCadastro: string | undefined, setorGestta: string): boolean {
   const cadastro = normalizarSetor(setorCadastro ? unificarSetor(setorCadastro) : "");
   const gestta = normalizarSetor(unificarSetor(setorGestta));
-  return cadastro !== "" && (gestta === cadastro || gestta.startsWith(`${cadastro} `));
+  return cadastro !== "" && gestta === cadastro;
 }
 
 /** Pessoa conta nos indicadores do setor principal e de todos os setores adicionais (salvo exceções). */
