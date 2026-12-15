@@ -526,26 +526,31 @@ export async function carregarTarefasFiltradas(
 
   const cliente = clienteLivre();
   const linhas: LinhaBanco[] = [];
-  let ultimo: string | null = null;
-  // Termina numa página vazia (não numa página curta): com filtro, uma página pode vir curta e ainda haver mais.
-  for (;;) {
-    const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
-      let q = cliente.from(TABELA).select(COLUNAS_SELECT);
-      if (departamentos.length) {
-        q = q.in("departamento", departamentos);
-      } else {
-        q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
-      }
-      q = q.order("id").limit(TAMANHO_PAGINA);
-      if (ultimo !== null) q = q.gt("id", ultimo);
-      return q;
-    });
-    if (resposta.error) throw traduzErro(resposta.error as never);
-    const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
-    if (!pagina.length) break;
-    linhas.push(...pagina);
-    aoProgredir?.(linhas.length);
-    ultimo = pagina[pagina.length - 1]!.id ?? "";
+  // Um setor por vez (departamento = nome exato): o índice (departamento, id) atende cada consulta.
+  // Com "in (...)" + order by id, o banco podia escolher a varredura pela chave primária e estourar o tempo.
+  const grupos: (string | null)[] = departamentos.length ? departamentos : [null];
+  for (const departamento of grupos) {
+    let ultimo: string | null = null;
+    // Termina numa página vazia (não numa página curta): com filtro, uma página pode vir curta e ainda haver mais.
+    for (;;) {
+      const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
+        let q = cliente.from(TABELA).select(COLUNAS_SELECT);
+        if (departamento !== null) {
+          q = q.eq("departamento", departamento);
+        } else {
+          q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
+        }
+        q = q.order("id").limit(TAMANHO_PAGINA);
+        if (ultimo !== null) q = q.gt("id", ultimo);
+        return q;
+      });
+      if (resposta.error) throw traduzErro(resposta.error as never);
+      const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
+      if (!pagina.length) break;
+      linhas.push(...pagina);
+      aoProgredir?.(linhas.length);
+      ultimo = pagina[pagina.length - 1]!.id ?? "";
+    }
   }
   return linhas.map(linhaParaTarefa);
 }
@@ -620,25 +625,31 @@ export async function carregarTarefasPorMes(
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // Um setor por vez (departamento = nome exato): o índice (departamento, id) atende cada consulta.
+  // Com "in (...)" + order by id o banco estourava o tempo limite em meses com muitas linhas.
+  const gruposDeSetor: (string | null)[] = departamentos.length ? departamentos : [null];
   const paginar = async (criterio: (q: any) => any): Promise<LinhaBanco[]> => {
     const linhas: LinhaBanco[] = [];
-    let ultimo: string | null = null;
-    for (;;) {
-      const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let q: any = cliente.from(TABELA).select(COLUNAS_SELECT);
-        if (departamentos.length) q = q.in("departamento", departamentos);
-        else q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
-        q = criterio(q).order("id").limit(TAMANHO_PAGINA);
-        if (ultimo !== null) q = q.gt("id", ultimo);
-        return q;
-      });
-      if (resposta.error) throw traduzErro(resposta.error as never);
-      const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
-      linhas.push(...pagina);
-      if (pagina.length < TAMANHO_PAGINA) return linhas;
-      ultimo = pagina[pagina.length - 1]!.id ?? "";
+    for (const departamento of gruposDeSetor) {
+      let ultimo: string | null = null;
+      for (;;) {
+        const resposta: { error: unknown; data?: unknown } = await comRetentativa(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          let q: any = cliente.from(TABELA).select(COLUNAS_SELECT);
+          if (departamento !== null) q = q.eq("departamento", departamento);
+          else q = q.or(responsaveis.map((nome) => `responsavel.ilike.*${nome}*`).join(","));
+          q = criterio(q).order("id").limit(TAMANHO_PAGINA);
+          if (ultimo !== null) q = q.gt("id", ultimo);
+          return q;
+        });
+        if (resposta.error) throw traduzErro(resposta.error as never);
+        const pagina = (resposta.data ?? []) as unknown as LinhaBanco[];
+        linhas.push(...pagina);
+        if (pagina.length < TAMANHO_PAGINA) break;
+        ultimo = pagina[pagina.length - 1]!.id ?? "";
+      }
     }
+    return linhas;
   };
 
   for (const [i, mes] of meses.entries()) {
