@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Layers, Pencil, Plus, Search, Trash2, UserPlus, Users, Wrench } from "lucide-react";
+import { Eye, EyeOff, Layers, Pencil, Plus, Search, Trash2, UserPlus, Users, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { GruposAcessoTab, OrigensAcaoTab, TiposReuniaoTab } from "@/components/config-cadastros";
@@ -57,6 +57,39 @@ import {
 } from "@/lib/pops";
 import * as org from "@/lib/organizacao";
 import type { Unidade } from "@/lib/organizacao";
+
+/** Campo de senha com botão de olho para mostrar/ocultar o texto digitado. */
+function CampoSenha({
+  valor,
+  onChange,
+  placeholder,
+}: {
+  valor: string;
+  onChange: (valor: string) => void;
+  placeholder: string;
+}) {
+  const [visivel, setVisivel] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        type={visivel ? "text" : "password"}
+        value={valor}
+        onChange={(evento) => onChange(evento.target.value)}
+        placeholder={placeholder}
+        autoComplete="new-password"
+        className="pr-10"
+      />
+      <button
+        type="button"
+        onClick={() => setVisivel((v) => !v)}
+        aria-label={visivel ? "Ocultar senha" : "Mostrar senha"}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#94A3B8] hover:text-foreground"
+      >
+        {visivel ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
 
 /** Senha de acesso informada nos diálogos de colaborador. */
 interface AcessoLogin {
@@ -1388,12 +1421,10 @@ function NovoColaboradorDialog({
             <Campo rotulo="Acesso de login (opcional)">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Input
-                    type="password"
-                    value={senhaAcesso}
-                    onChange={(evento) => setSenhaAcesso(evento.target.value)}
+                  <CampoSenha
+                    valor={senhaAcesso}
+                    onChange={setSenhaAcesso}
                     placeholder="Senha de acesso"
-                    autoComplete="new-password"
                   />
                   <p className="text-xs text-[#94A3B8]">
                     Preencha para já criar o login deste colaborador.
@@ -2000,12 +2031,10 @@ function GerirColaboradorDialog({
           <Campo rotulo="Acesso de login (opcional)">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Input
-                  type="password"
-                  value={senhaAcesso}
-                  onChange={(evento) => setSenhaAcesso(evento.target.value)}
+                <CampoSenha
+                  valor={senhaAcesso}
+                  onChange={setSenhaAcesso}
                   placeholder="Nova senha de acesso"
-                  autoComplete="new-password"
                 />
                 <p className="text-xs text-[#94A3B8]">
                   Preencha para (re)criar o login deste colaborador.
