@@ -103,6 +103,14 @@ export function rotasPermitidas(session: UserSession | null): Set<AppRoutePath> 
   if (session.permissaoConfiguracoes) permitidas.add("/configuracoes");
   // Rotas liberadas pelos grupos de acesso da pessoa.
   for (const rota of session.rotasDeGrupos ?? []) permitidas.add(rota as AppRoutePath);
+  // Controle de acesso da unidade: limita o menu às telas que a unidade libera.
+  // Qualidade e Desenvolvedor do Sistema não são limitados pela unidade.
+  const rotasDaUnidade = session.acessoUnidade?.rotas ?? [];
+  if (rotasDaUnidade.length > 0 && !ehUsuarioDaQualidade(session) && !ehAdministrador(session)) {
+    for (const rota of [...permitidas]) {
+      if (!rotasDaUnidade.includes(rota)) permitidas.delete(rota);
+    }
+  }
   return permitidas;
 }
 
@@ -302,6 +310,11 @@ export function ehUsuarioDaQualidade(session: UserSession | null | undefined): b
 export function ehAdministrador(session: UserSession | null | undefined): boolean {
   if (!session) return false;
   return session.role === "admin" || session.nivelAcesso === NIVEL_DESENVOLVEDOR_SISTEMA;
+}
+
+/** Quem pode definir o acesso das unidades: Qualidade e Desenvolvedor do Sistema. */
+export function podeGerenciarAcessoUnidades(session: UserSession | null | undefined): boolean {
+  return ehUsuarioDaQualidade(session) || ehAdministrador(session);
 }
 
 /**

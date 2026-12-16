@@ -34,10 +34,30 @@ export interface SetorConfig {
   cargos: CargoConfig[];
 }
 
+/** Telas do menu que uma unidade libera (vazio = sem restrição). */
+export interface AcessoUnidade {
+  rotas: string[];
+}
+
 export interface Unidade {
   id: string;
   nome: string;
   cidade: string;
+  acesso: AcessoUnidade;
+}
+
+/** Lê o campo `acesso` gravado (objeto JSON); valor inválido vira "sem restrição". */
+export function acessoDaUnidade(valor: unknown): AcessoUnidade {
+  let bruto = valor;
+  if (typeof bruto === "string") {
+    try {
+      bruto = JSON.parse(bruto);
+    } catch {
+      return { rotas: [] };
+    }
+  }
+  const rotas = (bruto as { rotas?: unknown } | null)?.rotas;
+  return { rotas: Array.isArray(rotas) ? rotas.filter((r): r is string => typeof r === "string") : [] };
 }
 
 /** Empresa e filial exibidas na barra superior do painel. */
@@ -103,8 +123,8 @@ function cargoDoRow(row: CargoRow): CargoConfig {
   return { id: row.id, nome: row.nome };
 }
 
-function unidadeDoRow(row: Pick<UnidadeRow, "id" | "nome" | "cidade">): Unidade {
-  return { id: row.id, nome: row.nome, cidade: row.cidade };
+function unidadeDoRow(row: Pick<UnidadeRow, "id" | "nome" | "cidade"> & { acesso?: unknown }): Unidade {
+  return { id: row.id, nome: row.nome, cidade: row.cidade, acesso: acessoDaUnidade(row.acesso) };
 }
 
 function empresaDoRow(row: EmpresaRow): Empresa {
@@ -286,10 +306,31 @@ export async function carregarUnidades(): Promise<Unidade[]> {
   const client = exigirCloud();
   const { data, error } = await client
     .from("unidades")
-    .select("id,nome,cidade,ordem,created_at,updated_at")
+    .select("id,nome,cidade,acesso,ordem,created_at,updated_at")
     .order("ordem", { ascending: true });
-  if (error) throw traduzErro(error);
+  if (error) {
+    // Antes de a migração da coluna `acesso` ser aplicada, a lista segue sem o controle de acesso.
+    if (/acesso/i.test(error.message ?? "")) {
+      const semAcesso = await client
+        .from("unidades")
+        .select("id,nome,cidade,ordem,created_at,updated_at")
+        .order("ordem", { ascending: true });
+      if (semAcesso.error) throw traduzErro(semAcesso.error);
+      return (semAcesso.data ?? []).map(unidadeDoRow);
+    }
+    throw traduzErro(error);
+  }
   return (data ?? []).map(unidadeDoRow);
+}
+
+/** Grava as telas liberadas para a unidade. */
+export async function salvarAcessoUnidade(id: string, acesso: AcessoUnidade): Promise<void> {
+  const client = exigirCloud();
+  const { error } = await client
+    .from("unidades")
+    .update({ acesso: { rotas: [...new Set(acesso.rotas)] } } as never)
+    .eq("id", id);
+  if (error) throw traduzErro(error);
 }
 
 /** Cria uma unidade e devolve o registro persistido. */

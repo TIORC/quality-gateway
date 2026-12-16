@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Eye, EyeOff, Layers, Pencil, Plus, Search, Trash2, UserPlus, Users, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AcessoUnidadesTab } from "@/components/acesso-unidades-tab";
 import { GruposAcessoTab, OrigensAcaoTab, TiposReuniaoTab } from "@/components/config-cadastros";
 import { CelulaTab } from "@/components/config-celula";
 import { ImportarColaboradoresDialog } from "@/components/importar-colaboradores-dialog";
@@ -45,6 +46,7 @@ import { listarGruposAcesso } from "@/lib/grupos";
 import {
   ehLiderancaDaQualidade,
   podeEditarConfiguracoes,
+  podeGerenciarAcessoUnidades,
   podeGerenciarGrupos,
 } from "@/lib/permissoes";
 import type { GrupoAcesso } from "@/lib/projetos-crud";
@@ -106,6 +108,7 @@ export const Route = createFileRoute("/configuracoes")({
 const ABAS = [
   { valor: "colaboradores", rotulo: "Colaboradores" },
   { valor: "unidades", rotulo: "Unidades e setores" },
+  { valor: "acesso-unidades", rotulo: "Acesso por unidade" },
   { valor: "grupos", rotulo: "Grupos de acesso" },
   { valor: "tipos-reuniao", rotulo: "Tipos de reunião" },
   { valor: "origens", rotulo: "Origens de ação" },
@@ -256,7 +259,7 @@ function Configuracoes() {
           setUnidades((atual) =>
             atual.map((unidade) =>
               unidade.id === unidadeEmEdicao.id
-                ? { id: unidadeEmEdicao.id, nome: nome.trim(), cidade: cidade.trim() }
+                ? { ...unidade, nome: nome.trim(), cidade: cidade.trim() }
                 : unidade,
             ),
           ),
@@ -343,6 +346,16 @@ function Configuracoes() {
             onNovaUnidade={() => setNovaUnidadeAberta(true)}
             onEditarUnidade={(unidade) => setUnidadeEmEdicao(unidade)}
             onRemoverUnidade={(unidade) => setUnidadeParaRemover(unidade)}
+          />
+        </TabsContent>
+        <TabsContent value="acesso-unidades">
+          <AcessoUnidadesTab
+            podeGerenciar={podeGerenciarAcessoUnidades(sessaoAtual)}
+            unidades={unidades}
+            carregando={unidadesCarregando}
+            onAcessoSalvo={(id, acesso) =>
+              setUnidades((atual) => atual.map((u) => (u.id === id ? { ...u, acesso } : u)))
+            }
           />
         </TabsContent>
         <TabsContent value="grupos">

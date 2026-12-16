@@ -65,6 +65,8 @@ export interface UserSession {
   permAprovarDocumentos: boolean;
   /** Caminhos do menu liberados pelos grupos de acesso da pessoa. */
   rotasDeGrupos: string[];
+  /** Telas que a unidade da pessoa libera (null = sem restrição de unidade). */
+  acessoUnidade?: { rotas: string[] } | null;
   /** Acesso e edição de Configurações (permissão `adm_configuracoes` do colaborador). */
   permissaoConfiguracoes: boolean;
   loginAt: string;
@@ -115,6 +117,7 @@ function readSession(): UserSession | null {
       permExcluirPlanos: parsed.permExcluirPlanos ?? false,
       permAprovarDocumentos: parsed.permAprovarDocumentos ?? false,
       rotasDeGrupos: Array.isArray(parsed.rotasDeGrupos) ? parsed.rotasDeGrupos : [],
+      acessoUnidade: Array.isArray(parsed.acessoUnidade?.rotas) ? parsed.acessoUnidade : null,
       permissaoConfiguracoes: parsed.permissaoConfiguracoes ?? false,
       loginAt: parsed.loginAt ?? new Date().toISOString(),
     };
@@ -257,12 +260,32 @@ async function lerPermissaoConfiguracoes(
  * (`colaboradores.grupos`) e a permissão de Configurações. Não bloqueia o login: se
  * uma consulta falhar, a sessão segue só com o acesso individual.
  */
+/** Telas liberadas para a unidade da pessoa (pelo nome). Sem unidade ou sem restrição: null. */
+async function lerAcessoDaUnidade(
+  client: SupabaseClient<Database>,
+  nomeUnidade: string,
+): Promise<{ rotas: string[] } | null> {
+  if (!nomeUnidade) return null;
+  try {
+    const { data, error } = await client.from("unidades").select("nome,acesso").eq("nome", nomeUnidade).maybeSingle();
+    if (error || !data) return null;
+    const rotas = (data.acesso as { rotas?: unknown } | null)?.rotas;
+    // Lista vazia ou ausente = sem restrição.
+    return Array.isArray(rotas) && rotas.length > 0
+      ? { rotas: rotas.filter((r): r is string => typeof r === "string") }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function aplicarGruposNaSessao(
   client: SupabaseClient<Database>,
   sessao: UserSession,
 ): Promise<UserSession> {
   const permissaoConfiguracoes = await lerPermissaoConfiguracoes(client, sessao.colaboradorId);
-  const comConfiguracoes = { ...sessao, permissaoConfiguracoes };
+  const acessoUnidade = await lerAcessoDaUnidade(client, sessao.unidade);
+  const comConfiguracoes = { ...sessao, permissaoConfiguracoes, acessoUnidade };
   const nomes = nomesDosGrupos(sessao.grupos).map((nome) => nome.toLowerCase());
   if (nomes.length === 0) return { ...comConfiguracoes, rotasDeGrupos: [] };
   try {

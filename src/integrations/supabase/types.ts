@@ -2940,6 +2940,7 @@ export type Database = {
       }
       unidades: {
         Row: {
+          acesso: Json
           cidade: string
           created_at: string
           id: string
@@ -2949,6 +2950,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          acesso?: Json
           cidade?: string
           created_at?: string
           id: string
@@ -2957,6 +2959,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acesso?: Json
           cidade?: string
           created_at?: string
           id?: string
