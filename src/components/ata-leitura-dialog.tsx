@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AtaCienciaPainel } from "@/components/ata-ciencia-painel";
 import { AtaPrevia } from "@/components/ata-previa";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -311,7 +312,7 @@ export function AtaLeituraDialog({
           onOpenChange={setConfirmarRascunho}
           tom="warning"
           titulo="Voltar a ata para rascunho?"
-          descricao="A ata volta a ser editável e deixa de estar aguardando assinatura. Os planos de ação que a efetivação criou continuam em Planos de Ação."
+          descricao="A ata volta a ser editável e, ao ser enviada de novo, vira uma nova versão: todos os convocados precisam dar ciência outra vez. Os planos de ação já criados continuam em Planos de Ação."
           textoConfirmar="Voltar para rascunho"
           carregando={voltando}
           onConfirmar={() => void voltarRascunho()}
@@ -333,6 +334,17 @@ export function AtaLeituraDialog({
         </DialogHeader>
 
         <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+          {/* Ciência dos convocados e versões */}
+          {ata ? (
+            <AtaCienciaPainel
+              ata={ata}
+              tipo={tipo}
+              usuarioId={usuarioId}
+              sessao={sessao}
+              onAlterada={onAlterada}
+            />
+          ) : null}
+
           {/* Arquivo da ata (prévia pronta para impressão) ---------------------- */}
           {arquivo ? (
             <div className="overflow-x-auto rounded-xl bg-[#E2E8F0] p-3">{arquivo}</div>

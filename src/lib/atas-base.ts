@@ -12,7 +12,9 @@ import { clienteLivre } from "@/lib/supabase-livro";
 import type {
   Ata,
   AtaAcao,
+  AtaAssinatura,
   AtaSetorCitado,
+  DecisaoCiencia,
   DocumentoAta,
   OrigemAta,
   ParticipanteDocumento,
@@ -159,6 +161,7 @@ export function ataDoRow(row: Rec): Ata {
     texto: str(row["texto"]),
     documento: documentoDoJson(row["documento"]),
     status: (STATUS_OK.has(status) ? status : "rascunho") as StatusAta,
+    versao: int(row["versao"]) ?? 1,
     criadoPor: str(row["criado_por"]),
     createdAt: str(row["created_at"]),
     updatedAt: str(row["updated_at"]),
@@ -191,9 +194,7 @@ export async function listarAtas(): Promise<Ata[]> {
     const client = clienteLivre();
     const { data, error } = await client
       .from("atas")
-      .select(
-        "id,tipo_reuniao,origem,titulo,data_reuniao,texto,documento,status,criado_por,created_at,updated_at",
-      )
+      .select("*")
       .order("data_reuniao", { ascending: false });
     if (error) {
       if (tabelaAusente(error)) return [];
@@ -303,6 +304,49 @@ export async function listarAcoesDaAta(ataId: string): Promise<AtaAcao[]> {
       return [];
     throw e;
   }
+}
+
+/** Respostas de ciência da ata (todas as versões), da mais recente para a mais antiga. */
+export async function listarCienciasDaAta(ataId: string): Promise<AtaAssinatura[]> {
+  if (!ataId) return [];
+  try {
+    const client = clienteLivre();
+    const { data, error } = await client
+      .from("ata_assinaturas")
+      .select("id,ata,usuario,versao,decisao,motivo,assinado_em,hash_conteudo")
+      .eq("ata", ataId)
+      .order("assinado_em", { ascending: false });
+    if (error) {
+      if (tabelaAusente(error)) return [];
+      throw traduzErro(error);
+    }
+    return (data ?? []).map((row: unknown) => {
+      const r = row as Rec;
+      return {
+        id: str(r["id"]),
+        ataId: str(r["ata"]),
+        usuario: str(r["usuario"]),
+        versao: int(r["versao"]) ?? 1,
+        decisao: (str(r["decisao"]) === "discordo" ? "discordo" : "ciente") as DecisaoCiencia,
+        motivo: str(r["motivo"]),
+        assinadoEm: str(r["assinado_em"]),
+        hashConteudo: str(r["hash_conteudo"]),
+      };
+    });
+  } catch (e) {
+    if (e instanceof Error && /não configurado|does not exist|42P01|PGRST205/i.test(e.message))
+      return [];
+    throw e;
+  }
+}
+
+/** Ids de `public.usuarios` convocados para a ata (marcados + participantes do tipo). */
+export function convocadosDaAta(ata: Ata, tipo: TipoReuniao | null): UsuarioRef[] {
+  const mapa = new Map<string, UsuarioRef>();
+  for (const p of [...ata.documento.marcados, ...(tipo?.participantes ?? [])]) {
+    if (p.id && !mapa.has(p.id)) mapa.set(p.id, p);
+  }
+  return [...mapa.values()];
 }
 
 /**

@@ -157,6 +157,8 @@ export interface Ata {
   /** Documento completo (pauta, plano, participantes, responsáveis e revisão). */
   documento: DocumentoAta;
   status: StatusAta;
+  /** Versão da ata; sobe quando ela volta para rascunho depois de enviada. */
+  versao: number;
   /** Usuário que criou a ata (`id` de `public.usuarios`). */
   criadoPor: string;
   createdAt: string;
@@ -188,11 +190,24 @@ export interface AtaAcao {
   statusSugestao: StatusSugestaoAcao;
 }
 
+export const DECISOES_CIENCIA = ["ciente", "discordo"] as const;
+export type DecisaoCiencia = (typeof DECISOES_CIENCIA)[number];
+
+export const DECISAO_CIENCIA_LABELS: Record<DecisaoCiencia, string> = {
+  ciente: "Ciente e concordo",
+  discordo: "Discordo",
+};
+
 export interface AtaAssinatura {
   id: string;
   ataId: string;
-  /** Usuário assinante (`id` de `public.usuarios`) — único por ata. */
+  /** Usuário assinante (`id` de `public.usuarios`) — único por ata e versão. */
   usuario: string;
+  /** Versão da ata a que a resposta se refere. */
+  versao: number;
+  decisao: DecisaoCiencia;
+  /** Motivo, obrigatório quando `decisao = "discordo"`. */
+  motivo: string;
   /** Momento da assinatura (ISO 8601). */
   assinadoEm: string;
   /** Hash do conteúdo da ata no instante da assinatura. */

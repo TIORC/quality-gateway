@@ -342,7 +342,7 @@ export function AtaDialog({
         getSession(),
       );
       const criados = await efetivarAta(ata.id, getSession());
-      toast.success(`Ata efetivada: ${criados} plano(s) de ação criados.`);
+      toast.success(`Ata enviada aos convocados: ${criados} plano(s) de ação criados.`);
       onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -398,7 +398,7 @@ export function AtaDialog({
                   <ClipboardCheck className="h-6 w-6" />
                 </span>
                 <AlertDialogTitle className="text-[17px] font-semibold text-[#1E3A8A]">
-                  Efetivar a ata?
+                  Finalizar e enviar a ata?
                 </AlertDialogTitle>
                 <AlertDialogDescription asChild>
                   <div className="text-[13.5px] leading-relaxed text-[#475569]">
@@ -406,7 +406,8 @@ export function AtaDialog({
                     <strong className="text-[#1E3A8A]">
                       {plano.filter((linha) => linha.oQue.trim() !== "").length} plano(s) de ação
                     </strong>{" "}
-                    serão criados com origem <strong>“Ata de Reunião”</strong>.
+                    serão criados com origem <strong>“Ata de Reunião”</strong>. Todos os convocados,
+                    presentes ou ausentes, receberão a ata para dar ciência.
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -420,7 +421,7 @@ export function AtaDialog({
                   disabled={salvando}
                   className="inline-flex items-center justify-center rounded-xl bg-[#1E3A8A] px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#93C5FD] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Efetivar ata
+                  Finalizar e enviar
                 </button>
               </AlertDialogFooter>
             </div>
@@ -888,7 +889,7 @@ export function AtaDialog({
               disabled={salvando}
               className="border-[#1E3A8A] text-[#1E3A8A]"
             >
-              Efetivar ata
+              Finalizar reunião e enviar ata
             </Button>
           ) : null}
           <Button

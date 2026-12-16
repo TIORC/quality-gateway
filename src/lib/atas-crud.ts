@@ -19,6 +19,7 @@ import { traduzErro } from "@/lib/organizacao";
 import { clienteLivre } from "@/lib/supabase-livro";
 import type {
   Ata,
+  DecisaoCiencia,
   DocumentoAta,
   OrigemAta,
   PeriodicidadeReuniao,
@@ -251,6 +252,30 @@ export async function efetivarAta(id: string, sessao: UserSession | null): Promi
   });
   if (error) throw traduzErro(error);
   return Number(data ?? 0);
+}
+
+/**
+ * Registra "Ciente e concordo" ou "Discordo" (com motivo) do convocado na versão
+ * atual da ata. Devolve o status da ata depois da resposta: quando todos estão
+ * cientes, ela passa a `assinada`. Regras no banco (`registrar_ciencia`).
+ */
+export async function registrarCiencia(
+  ataId: string,
+  decisao: DecisaoCiencia,
+  motivo: string,
+  sessao: UserSession | null,
+): Promise<string> {
+  if (decisao === "discordo" && !motivo.trim())
+    throw new Error("Informe o motivo da discordância.");
+  const client = clienteLivre();
+  const { data, error } = await client.rpc("registrar_ciencia", {
+    email_caller: emailDaSessao(sessao),
+    ata_id: ataId,
+    decisao,
+    motivo: motivo.trim(),
+  });
+  if (error) throw traduzErro(error);
+  return String(data ?? "");
 }
 
 /**
