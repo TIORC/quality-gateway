@@ -458,6 +458,7 @@ const COLUNAS_MODELO_OCORRENCIAS = [
   "Descrição da Não Conformidade",
   "Consequência",
   "Sugestão para a Solução",
+  "Status",
 ];
 
 /** Cabeçalho normalizado de cada coluna usada (Procedente, Resolvido e andamento ficam de fora). */
@@ -537,6 +538,8 @@ function lerPlanilhaOcorrencias(
     if (indice >= 0) coluna[dado] = indice;
   }
   const indiceSituacao = cabecalho.findIndex((c) => normalizar(c) === "resolvido");
+  // Status opcional: Finalizada (encerra) ou Aberta (reabre). Vazio, vale a coluna Resolvido.
+  const indiceStatus = cabecalho.findIndex((c) => normalizar(c) === "status");
   const indiceProcedencia = cabecalho.findIndex((c) => normalizar(c) === "procedente improcedente");
   const faltando = OBRIGATORIAS_OCORRENCIA.filter((d) => coluna[d] === undefined).map(
     (d) => ROTULO_DADO_OCORRENCIA[d],
@@ -639,7 +642,9 @@ function lerPlanilhaOcorrencias(
       linha: i + 2,
       titulo,
       respostas,
-      situacao: indiceSituacao >= 0 ? texto(linha[indiceSituacao]) : undefined,
+      situacao:
+        (indiceStatus >= 0 ? texto(linha[indiceStatus]) : "") ||
+        (indiceSituacao >= 0 ? texto(linha[indiceSituacao]) : undefined),
       erro: erros.length > 0 ? erros.join(" ") : undefined,
     };
   });

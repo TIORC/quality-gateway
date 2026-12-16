@@ -421,8 +421,8 @@ export function acaoDaSituacaoPlanilha(situacao: string): "encerrar" | "reabrir"
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .trim();
-  if (/resolvid|arquivad|apenas para registro/.test(s)) return "encerrar";
-  if (/em aberto/.test(s)) return "reabrir";
+  if (/resolvid|arquivad|apenas para registro|finalizad/.test(s)) return "encerrar";
+  if (/em aberto|^aberta$/.test(s)) return "reabrir";
   return null;
 }
 
