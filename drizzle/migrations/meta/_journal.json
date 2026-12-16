@@ -64,6 +64,13 @@
       "when": 1795003996035,
       "tag": "0008_revogar_setor_renomear",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797426072580,
+      "tag": "0009_fechar_acesso_anonimo_avisos_seguranca",
+      "breakpoints": true
     }
   ]
 }

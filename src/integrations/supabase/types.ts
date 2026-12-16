@@ -3504,6 +3504,7 @@ export type Database = {
           ultima: string
         }[]
       }
+      usuario_ativo: { Args: Record<PropertyKey, never>; Returns: boolean }
       usuario_id_por_email: { Args: { email: string }; Returns: string }
       voltar_ata_rascunho: {
         Args: { ata_id: string; email_caller: string }
