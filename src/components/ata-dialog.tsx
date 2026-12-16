@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardCheck, X } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, ClipboardPaste, X } from "lucide-react";
 import { toast } from "sonner";
 import { AtaPrevia } from "@/components/ata-previa";
 import {
@@ -44,6 +44,12 @@ import type {
 import { NOME_DOCUMENTO_PADRAO } from "@/lib/atas";
 import { documentoVazio, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
 import { atualizarAta, criarAta, efetivarAta } from "@/lib/atas-crud";
+import {
+  indicesComErro,
+  lerAtaDeTexto,
+  SITUACOES_PRESENCA,
+  type AvisoImportacao,
+} from "@/lib/atas-importar";
 import { traduzErro } from "@/lib/organizacao";
 
 interface CampoProps {
@@ -160,6 +166,9 @@ export function AtaDialog({
   const [dataRevisao, setDataRevisao] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [confirmarEfetivacao, setConfirmarEfetivacao] = useState(false);
+  const [textoColado, setTextoColado] = useState("");
+  const [avisosImportacao, setAvisosImportacao] = useState<AvisoImportacao[]>([]);
+  const [importou, setImportou] = useState(false);
 
   const editando = ata !== null;
   const origem = origemDaAta(ata);
@@ -187,6 +196,9 @@ export function AtaDialog({
     // Edição: carrega o documento salvo. Nova ata: começa do documento em branco.
     const doc = ata ? ata.documento : documentoVazio();
     setSalvando(false);
+    setTextoColado("");
+    setAvisosImportacao([]);
+    setImportou(false);
     setNomeDocumento(doc.nomeDocumento);
     setMarcados(doc.marcados);
     setAreas(doc.areas);
@@ -240,7 +252,8 @@ export function AtaDialog({
       marcados: marcados.map(({ id, nome }) => ({ id, nome })),
       areas: areas.trim(),
       horario: horario.trim(),
-      pauta: pauta.map(({ area, pauta: assunto, descricao }) => ({
+      pauta: pauta.map(({ numero, area, pauta: assunto, descricao }) => ({
+        numero: (numero ?? "").trim(),
         area: area.trim(),
         pauta: assunto.trim(),
         descricao: descricao.trim(),
@@ -255,12 +268,41 @@ export function AtaDialog({
       })),
       participantes: participantes
         .filter((p) => p.nome.trim() || p.cargo.trim())
-        .map(({ nome, cargo }) => ({ nome: nome.trim(), cargo: cargo.trim() })),
+        .map(({ nome, cargo, situacao }) => ({
+          nome: nome.trim(),
+          cargo: cargo.trim(),
+          situacao: (situacao ?? "").trim(),
+        })),
       elaboradoPor: elaboradoPor.trim(),
       aprovadoPor: aprovadoPor.trim(),
       revisao: revisao.trim() || "1",
       dataRevisao: dataRevisao.trim(),
     };
+  }
+
+  /** Lê o texto colado e preenche a ata; tudo continua editável nos campos ao lado. */
+  function importarTexto() {
+    if (!textoColado.trim()) {
+      toast.error("Cole o texto da ata primeiro.");
+      return;
+    }
+    const lida = lerAtaDeTexto(textoColado);
+    if (lida.titulo) setTitulo(lida.titulo);
+    if (lida.dataReuniao) setDataReuniao(lida.dataReuniao);
+    if (lida.horario) setHorario(lida.horario);
+    setPauta(lida.pauta.map((l) => ({ ...l, id: novoId() })));
+    setPlano(lida.plano.map((l) => ({ ...l, id: novoId() })));
+    setParticipantes(lida.participantes.map((l) => ({ ...l, id: novoId() })));
+    setAvisosImportacao(lida.avisos);
+    setImportou(true);
+    const vazio = lida.pauta.length + lida.plano.length + lida.participantes.length === 0;
+    if (vazio && !lida.titulo) {
+      toast.error("Não encontrei nenhum bloco no texto (ATA, DATA, #ITENS, #PLANOS, #PRESENTES).");
+    } else if (lida.avisos.length > 0) {
+      toast.warning(`Ata montada com ${lida.avisos.length} linha(s) a conferir.`);
+    } else {
+      toast.success("Ata montada. Confira a prévia.");
+    }
   }
 
   /**
@@ -395,6 +437,45 @@ export function AtaDialog({
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.6fr)]">
           <div className="min-w-0 space-y-6 lg:max-h-[calc(94vh-170px)] lg:overflow-y-auto lg:pr-1">
+            {/* Importação por texto */}
+            {!editando || ata?.status === "rascunho" ? (
+              <section className="space-y-2 rounded-lg border border-dashed border-[#93C5FD] bg-[#F8FAFF] p-3">
+                <h3 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#1E3A8A]">
+                  <ClipboardPaste className="h-3.5 w-3.5" /> Colar a ata em texto
+                </h3>
+                <Textarea
+                  value={textoColado}
+                  onChange={(e) => setTextoColado(e.target.value)}
+                  placeholder={
+                    "ATA: Reunião semanal de lideranças\nDATA: 16/12/2026\nINICIO: 08:00\nFIM: 09:30\n\n#ITENS\nitem|area|tema|descricao\n1|Fiscal|Teste|Descrição\n\n#PLANOS\nnumero|o que|como|quem|quando\nPA 1.1|Teste|Como fazer|Qualidade|até 16/12/2026\n\n#PRESENTES\nnome|setor|situacao\nFulano|Fiscal|[x] presente [ ] ausente [ ] ausente férias"
+                  }
+                  className="min-h-[110px] font-mono text-[12px]"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11.5px] text-[#64748B]">
+                    Substitui título, data, horário, pauta, plano e presentes. Depois você corrige
+                    qualquer campo.
+                  </p>
+                  <Button type="button" size="sm" onClick={importarTexto}>
+                    Montar ata
+                  </Button>
+                </div>
+                {avisosImportacao.length > 0 ? (
+                  <ul className="space-y-1 rounded-md bg-[#FEF2F2] p-2 text-[12px] text-[#991B1B]">
+                    {avisosImportacao.map((a, i) => (
+                      <li key={i} className="flex gap-1.5">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Linha {a.linhaTexto}
+                          {a.bloco !== "geral" ? ` (${a.bloco})` : ""}: {a.mensagem}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
+
             {/* Dados da reunião */}
             <section className="space-y-4">
               <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#1E3A8A]">
@@ -533,7 +614,7 @@ export function AtaDialog({
                 <div key={linha.id} className="space-y-2 rounded-lg border border-[#E2E8F0] p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#475569]">
-                      Item {indice + 1}
+                      Item {linha.numero?.trim() || indice + 1}
                     </span>
                     <Button
                       type="button"
@@ -666,7 +747,10 @@ export function AtaDialog({
                 <p className="text-[12px] text-[#94A3B8]">Nenhum participante adicionado.</p>
               ) : null}
               {participantes.map((linha, indice) => (
-                <div key={linha.id} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <div
+                  key={linha.id}
+                  className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_9rem_auto]"
+                >
                   <Mini rotulo={`Nome ${indice + 1}`}>
                     <Input
                       value={linha.nome}
@@ -678,6 +762,26 @@ export function AtaDialog({
                       value={linha.cargo}
                       onChange={(e) => atualizarParticipante(linha.id, "cargo", e.target.value)}
                     />
+                  </Mini>
+                  <Mini rotulo="Situação">
+                    <Select
+                      value={linha.situacao || "nenhuma"}
+                      onValueChange={(v) =>
+                        atualizarParticipante(linha.id, "situacao", v === "nenhuma" ? "" : v)
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="nenhuma">—</SelectItem>
+                        {SITUACOES_PRESENCA.map((s) => (
+                          <SelectItem key={s} value={s}>
+                            {s}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Mini>
                   <Button
                     type="button"
@@ -759,6 +863,15 @@ export function AtaDialog({
               aprovadoPor={aprovadoPor}
               revisao={revisao}
               dataRevisao={dataRevisao}
+              destaques={
+                importou
+                  ? {
+                      pauta: indicesComErro(avisosImportacao, "itens"),
+                      plano: indicesComErro(avisosImportacao, "planos"),
+                      participantes: indicesComErro(avisosImportacao, "presentes"),
+                    }
+                  : undefined
+              }
             />
           </aside>
         </div>

@@ -32,6 +32,12 @@ export interface AtaPreviaProps {
   revisao: string;
   /** Data da revisão no formato `AAAA-MM-DD`. */
   dataRevisao: string;
+  /** Linhas (índice) a destacar por terem erro na importação do texto. */
+  destaques?: {
+    pauta?: ReadonlySet<number>;
+    plano?: ReadonlySet<number>;
+    participantes?: ReadonlySet<number>;
+  };
 }
 
 const FONTE = 'Calibri, Carlito, "Segoe UI", Arial, sans-serif';
@@ -53,6 +59,8 @@ const cabecalho: CSSProperties = {
   textAlign: "center",
   whiteSpace: "nowrap",
 };
+
+const ERRO_FUNDO = "#FEE2E2";
 
 const numero: CSSProperties = { ...celula, textAlign: "center", whiteSpace: "nowrap" };
 
@@ -110,12 +118,17 @@ export function AtaPrevia({
   aprovadoPor,
   revisao,
   dataRevisao,
+  destaques,
 }: AtaPreviaProps) {
   // A prévia mostra exatamente as linhas do formulário: o que for removido some do documento.
   const pautaLinhas = pauta;
   const planoLinhas = plano;
   const participanteLinhas = participantes;
   const observacoes = texto.trim();
+  const mostrarStatus = planoLinhas.some((l) => l.status.trim() !== "");
+  const mostrarSituacao = participanteLinhas.some((l) => (l.situacao ?? "").trim() !== "");
+  const fundoErro = (conjunto: ReadonlySet<number> | undefined, i: number): CSSProperties =>
+    conjunto?.has(i) ? { background: ERRO_FUNDO } : {};
 
   return (
     <article
@@ -195,7 +208,7 @@ export function AtaPrevia({
       <div style={{ height: 12 }} />
 
       {/* Pauta */}
-      <Tabela larguras={[443, 1100, 1600, 7540]}>
+      <Tabela larguras={[6, 14, 20, 60]}>
         <tbody>
           <Faixa colSpan={4}>PAUTA DA REUNIÃO</Faixa>
           <tr>
@@ -205,8 +218,8 @@ export function AtaPrevia({
             <td style={cabecalho}>DESCRIÇÃO</td>
           </tr>
           {pautaLinhas.map((linha, i) => (
-            <tr key={i}>
-              <td style={{ ...numero, height: 28 }}>{i + 1}</td>
+            <tr key={i} style={fundoErro(destaques?.pauta, i)}>
+              <td style={{ ...numero, height: 28 }}>{linha.numero?.trim() || i + 1}</td>
               <td style={celula}>{linha.area}</td>
               <td style={celula}>{linha.pauta}</td>
               <td style={{ ...celula, whiteSpace: "pre-wrap" }}>{linha.descricao}</td>
@@ -218,25 +231,25 @@ export function AtaPrevia({
       <div style={{ height: 12 }} />
 
       {/* Plano de ação */}
-      <Tabela larguras={[543, 2100, 4760, 1180, 1160, 940]}>
+      <Tabela larguras={mostrarStatus ? [8, 20, 31, 14, 17, 10] : [8, 22, 35, 15, 20]}>
         <tbody>
-          <Faixa colSpan={6}>PLANO DE AÇÃO</Faixa>
+          <Faixa colSpan={mostrarStatus ? 6 : 5}>PLANO DE AÇÃO</Faixa>
           <tr>
             <td style={cabecalho}>Nº</td>
             <td style={cabecalho}>O QUE?</td>
             <td style={cabecalho}>COMO</td>
             <td style={cabecalho}>QUEM</td>
             <td style={cabecalho}>QUANDO</td>
-            <td style={cabecalho}>STATUS</td>
+            {mostrarStatus ? <td style={cabecalho}>STATUS</td> : null}
           </tr>
           {planoLinhas.map((linha, i) => (
-            <tr key={i}>
+            <tr key={i} style={fundoErro(destaques?.plano, i)}>
               <td style={{ ...numero, height: 30 }}>{linha.numero}</td>
               <td style={celula}>{linha.oQue}</td>
               <td style={{ ...celula, whiteSpace: "pre-wrap" }}>{linha.como}</td>
               <td style={celula}>{linha.quem}</td>
               <td style={celula}>{linha.quando}</td>
-              <td style={celula}>{linha.status}</td>
+              {mostrarStatus ? <td style={celula}>{linha.status}</td> : null}
             </tr>
           ))}
         </tbody>
@@ -245,17 +258,19 @@ export function AtaPrevia({
       <div style={{ height: 12 }} />
 
       {/* Participantes: nome e cargo; a assinatura fica em branco para assinar no papel */}
-      <Tabela larguras={[3980, 1900, 4700]}>
+      <Tabela larguras={mostrarSituacao ? [3000, 1800, 1700, 4080] : [3980, 1900, 4700]}>
         <tbody>
           <tr>
             <td style={cabecalho}>PARTICIPANTE</td>
             <td style={cabecalho}>CARGO/FUNÇÃO</td>
+            {mostrarSituacao ? <td style={cabecalho}>SITUAÇÃO</td> : null}
             <td style={cabecalho}>ASSINATURA</td>
           </tr>
           {participanteLinhas.map((linha, i) => (
-            <tr key={i}>
+            <tr key={i} style={fundoErro(destaques?.participantes, i)}>
               <td style={{ ...celula, height: 26 }}>{linha.nome}</td>
               <td style={celula}>{linha.cargo}</td>
+              {mostrarSituacao ? <td style={celula}>{linha.situacao ?? ""}</td> : null}
               <td style={celula} />
             </tr>
           ))}

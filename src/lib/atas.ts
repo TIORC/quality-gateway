@@ -99,6 +99,8 @@ export interface TipoReuniao {
 
 /** Linha da pauta da reunião. */
 export interface PautaDocumento {
+  /** Número do item (liga o plano "PA 1.1" ao item 1); vazio usa a posição na lista. */
+  numero?: string;
   area: string;
   pauta: string;
   descricao: string;
@@ -118,6 +120,8 @@ export interface PlanoDocumento {
 export interface ParticipanteDocumento {
   nome: string;
   cargo: string;
+  /** "presente", "ausente" ou "ausente férias"; vazio quando não informado. */
+  situacao?: string;
 }
 
 /** Documento completo da ata, guardado em `atas.documento` (jsonb). */

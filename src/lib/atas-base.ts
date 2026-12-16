@@ -110,6 +110,7 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return base;
   const o = valor as Rec;
   const pauta: PautaDocumento[] = listaDe(o["pauta"]).map((item) => ({
+    numero: textoDe(item["numero"]),
     area: textoDe(item["area"]),
     pauta: textoDe(item["pauta"]),
     descricao: textoDe(item["descricao"]),
@@ -125,6 +126,7 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
   const participantes: ParticipanteDocumento[] = listaDe(o["participantes"]).map((item) => ({
     nome: textoDe(item["nome"]),
     cargo: textoDe(item["cargo"]),
+    situacao: textoDe(item["situacao"]),
   }));
   return {
     nomeDocumento: textoDe(o["nomeDocumento"]),
