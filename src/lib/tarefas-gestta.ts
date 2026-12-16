@@ -263,6 +263,8 @@ const SETORES_EQUIVALENTES: Record<string, string> = {
   // "Comercial" é setor próprio (não é apelido de "Comercial - Maracás").
   // "Contábil" é o único setor contábil: o departamento "Contábil" do Gestta é o dele.
   contabil: "Contábil",
+  // Nome antigo gravado no cadastro: "Contábil Maracás" não existe, é o setor "Contábil".
+  "contabil maracas": "Contábil",
 };
 
 /**
