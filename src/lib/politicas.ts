@@ -10,9 +10,10 @@ import { exigirCloud } from "@/integrations/supabase/client";
 import type { PoliticaInsert, PoliticaLeituraRow, PoliticaLeituraInsert, PoliticaRow, PoliticaSugestaoRow, PoliticaSugestaoInsert } from "@/integrations/supabase/db-types";
 import { getSession, type UserSession } from "@/lib/auth";
 import { registrarLog } from "@/lib/logs-atividade";
-import { NIVEIS_FILTRAM_POR_SETOR } from "@/lib/niveis-acesso";
+import { NIVEIS_FILTRAM_POR_SETOR, normalizarSetor } from "@/lib/niveis-acesso";
 import { organizacaoDisponivel, tabelaAusente, traduzErro } from "@/lib/organizacao";
 import {
+  ehUsuarioDaQualidade,
   podeAdicionarDocumentos,
   podeExcluirDocumentos,
   podeModificarDocumentos,
@@ -83,6 +84,8 @@ export interface PoliticaItem {
   titulo: string;
   objetivo: string;
   setores: string[];
+  /** Unidades em que a política vale (nomes de unidade). Vazio = todas as unidades. */
+  unidades: string[];
   aplicabilidade: string;
   links: string[];
   dataPostagem: string;
@@ -124,6 +127,7 @@ function politicaDoRow(row: PoliticaRow): PoliticaItem {
     titulo: row.titulo,
     objetivo: row.objetivo ?? "",
     setores: row.setores ?? [],
+    unidades: row.unidades ?? [],
     aplicabilidade: row.aplicabilidade ?? "",
     links: row.links ?? [],
     dataPostagem: row.data_postagem ?? "",
@@ -175,6 +179,7 @@ function politicaParaInsercao(item: PoliticaItem): PoliticaInsert {
     titulo: item.titulo,
     objetivo: item.objetivo ?? "",
     setores: item.setores ?? [],
+    unidades: item.unidades ?? [],
     aplicabilidade: item.aplicabilidade ?? "",
     links: item.links ?? [],
     data_postagem: item.dataPostagem ?? "",
@@ -190,6 +195,31 @@ function politicaParaInsercao(item: PoliticaItem): PoliticaInsert {
   };
 }
 
+/** Só a Qualidade define as unidades aplicáveis de uma política. */
+export function podeEditarUnidadesPolitica(session: UserSession | null): boolean {
+  return ehUsuarioDaQualidade(session);
+}
+
+/** Rótulo das unidades da política: "Todas as unidades" ou a lista de nomes. */
+export function rotuloUnidadesPolitica(unidades: string[] | null | undefined): string {
+  const lista = unidades ?? [];
+  return lista.length === 0 ? "Todas as unidades" : lista.join(", ");
+}
+
+/**
+ * A política vale para a unidade informada? Lista vazia = todas as unidades.
+ * Sem unidade informada, só as políticas de "Todas as unidades" aparecem.
+ */
+export function politicaVisivelPorUnidade(
+  politica: { unidades?: string[] | null },
+  unidadeUsuario: string | null | undefined,
+): boolean {
+  const unidades = politica.unidades ?? [];
+  if (unidades.length === 0) return true;
+  const alvo = normalizarSetor(unidadeUsuario);
+  return !!alvo && unidades.some((unidade) => normalizarSetor(unidade) === alvo);
+}
+
 /** Lista as políticas cadastradas, ordenadas pelo código. */
 export async function carregarPoliticas(): Promise<PoliticaItem[]> {
   const client = exigirCloud();
@@ -202,11 +232,12 @@ export async function carregarPoliticas(): Promise<PoliticaItem[]> {
 }
 
 /**
- * Lista políticas visíveis ao usuário conforme nível de acesso e setor:
- * - Admin, Gestor da Qualidade e setor Qualidade: todas.
+ * Lista políticas visíveis ao usuário conforme nível de acesso, setor e unidade:
+ * - Qualidade (acesso total, setor Qualidade): todas, de todas as unidades.
+ * - Demais: só as políticas da própria unidade ou de "Todas as unidades".
  * - Colaborador de outra unidade: somente liberadas individualmente.
  * - Colaborador, Líder de setor e Desenvolvedor: do próprio setor e gerais.
- * - Auxiliar da Qualidade, Diretoria e demais: todas (leitura irrestrita).
+ * - Diretoria e demais: todas da unidade (leitura irrestrita dentro dela).
  */
 export async function carregarPoliticasAcessiveis(
   session: UserSession | null,
@@ -214,25 +245,28 @@ export async function carregarPoliticasAcessiveis(
   const todas = await carregarPoliticas();
   if (!session) return todas;
 
-  try {
-    if (temAcessoTotalPops(session) || ehSetorQualidade(session)) {
-      return todas;
-    }
+  const daUnidade = (lista: PoliticaItem[]) =>
+    lista.filter((politica) => politicaVisivelPorUnidade(politica, session.unidade));
 
+  if (temAcessoTotalPops(session) || ehSetorQualidade(session)) {
+    return todas;
+  }
+
+  try {
     if (veSomenteLiberados(session)) {
       if (!session.colaboradorId) return [];
       const ids = new Set(await listarDocumentosLiberados(session.colaboradorId, "politica"));
-      return todas.filter((politica) => ids.has(politica.id));
+      return daUnidade(todas.filter((politica) => ids.has(politica.id)));
     }
 
     if (NIVEIS_FILTRAM_POR_SETOR.has(session.nivelAcesso)) {
       const setorUsuario = session.setor ?? "";
-      return todas.filter((politica) => politicaVisivelPorSetor(politica, setorUsuario));
+      return daUnidade(todas.filter((politica) => politicaVisivelPorSetor(politica, setorUsuario)));
     }
 
-    return todas;
+    return daUnidade(todas);
   } catch {
-    return todas;
+    return daUnidade(todas);
   }
 }
 
@@ -261,10 +295,15 @@ export async function criarPolitica(item: PoliticaItem): Promise<PoliticaItem> {
     throw new Error("Você não tem permissão para adicionar documentos.");
   }
   const client = exigirCloud();
+  // Unidades aplicáveis: só a Qualidade define; para os demais, vale "Todas as unidades".
+  const unidades = podeEditarUnidadesPolitica(getSession()) ? item.unidades : [];
   const inserir = (codigo: string) =>
     client
       .from("politicas")
-      .insert({ ...politicaParaInsercao({ ...item, codigo }), ...marcosDeAprovacao("", item.status) })
+      .insert({
+        ...politicaParaInsercao({ ...item, codigo, unidades }),
+        ...marcosDeAprovacao("", item.status),
+      })
       .select()
       .single();
   let resultado = await inserir(item.codigo);
@@ -302,9 +341,14 @@ export async function atualizarPolitica(item: PoliticaItem): Promise<PoliticaIte
     ? dadosAnteriores.revisao
     : item.revisao;
   const statusAnterior = typeof dadosAnteriores?.status === "string" ? dadosAnteriores.status : "";
+  // Quem não é da Qualidade não altera as unidades aplicáveis: o campo fica como está no banco.
+  const { unidades: _unidades, ...dadosSemUnidades } = politicaParaInsercao(item);
+  const dados = podeEditarUnidadesPolitica(getSession())
+    ? politicaParaInsercao(item)
+    : dadosSemUnidades;
   const { data, error } = await client
     .from("politicas")
-    .update({ ...politicaParaInsercao(item), ...marcosDeAprovacao(statusAnterior, item.status) })
+    .update({ ...dados, ...marcosDeAprovacao(statusAnterior, item.status) })
     .eq("id", item.id)
     .select()
     .single();

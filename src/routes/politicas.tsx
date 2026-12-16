@@ -39,7 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCatalogoOrganizacional } from "@/hooks/use-catalogo";
 import { supabase } from "@/integrations/supabase/client";
 import { getSession, type UserSession } from "@/lib/auth";
-import { organizacaoDisponivel } from "@/lib/organizacao";
+import { carregarUnidades, organizacaoDisponivel, type Unidade } from "@/lib/organizacao";
 import { normalizarSetor, politicaDoSetor } from "@/lib/niveis-acesso";
 import {
   ehLiderancaDaQualidade,
@@ -78,6 +78,8 @@ import {
   excluirPolitica,
   listarLeiturasPolitica,
   listarSugestoesPolitica,
+  podeEditarUnidadesPolitica,
+  rotuloUnidadesPolitica,
   arquivarRevisaoPolitica,
   politicasDisponiveis,
   politicaVencendo,
@@ -538,6 +540,7 @@ function exemplosIniciais(): PoliticaItem[] {
       objetivo:
         "Estabelecer os princípios e diretrizes da qualidade para garantir a padronização dos processos e a satisfação dos clientes.",
       setores: ["Todos"],
+      unidades: [],
       aplicabilidade: "Aplica-se a todos os setores e unidades da Orcoma.",
       links: ["https://orcoma.com.br/qualidade"],
       dataPostagem: dataHojeBr(),
@@ -715,7 +718,8 @@ function ListaPoliticas({
             </div>
             <p className="line-clamp-1 text-xs text-[#64748B]">
               {item.objetivo || "Sem objetivo cadastrado."} ·{" "}
-              {item.setores.length > 0 ? item.setores.join(", ") : "Todos os setores"} · Postada em{" "}
+              {item.setores.length > 0 ? item.setores.join(", ") : "Todos os setores"}
+              {item.unidades?.length ? ` · ${rotuloUnidadesPolitica(item.unidades)}` : ""} · Postada em{" "}
               {item.dataPostagem || "—"}
             </p>
           </button>
@@ -869,6 +873,11 @@ function PoliticaDialog({
   const [titulo, setTitulo] = useState("");
   const [objetivo, setObjetivo] = useState("");
   const [setores, setSetores] = useState<string[]>([]);
+  // Unidades aplicáveis: "Todas as unidades" ou a lista marcada (só a Qualidade altera).
+  const [todasUnidades, setTodasUnidades] = useState(true);
+  const [unidades, setUnidades] = useState<string[]>([]);
+  const [opcoesUnidades, setOpcoesUnidades] = useState<Unidade[]>([]);
+  const podeEditarUnidades = podeEditarUnidadesPolitica(getSession());
   const [aplicabilidade, setAplicabilidade] = useState("");
   const [linksTexto, setLinksTexto] = useState("");
   const [dataPostagem, setDataPostagem] = useState(dataHojeBr());
@@ -908,6 +917,19 @@ function PoliticaDialog({
     setSetores([...setoresDisponiveis]);
   }
 
+  function alternarUnidade(nome: string) {
+    setUnidades((atual) =>
+      atual.includes(nome) ? atual.filter((item) => item !== nome) : [...atual, nome],
+    );
+  }
+
+  useEffect(() => {
+    if (!aberto) return;
+    carregarUnidades()
+      .then(setOpcoesUnidades)
+      .catch(() => setOpcoesUnidades([]));
+  }, [aberto]);
+
   useEffect(() => {
     if (!aberto) return;
     if (politica) {
@@ -915,6 +937,8 @@ function PoliticaDialog({
       setTitulo(politica.titulo ?? "");
       setObjetivo(politica.objetivo ?? "");
       setSetores(politica.setores?.length ? politica.setores : [...setoresDisponiveis]);
+      setTodasUnidades((politica.unidades ?? []).length === 0);
+      setUnidades(politica.unidades ?? []);
       setAplicabilidade(politica.aplicabilidade ?? "");
       setLinksTexto((politica.links ?? []).join("\n"));
       setDataPostagem(politica.dataPostagem ?? dataHojeBr());
@@ -930,6 +954,8 @@ function PoliticaDialog({
       setObjetivo("");
       // Regra: já vem com TODOS selecionados; desmarque o que não se aplica (implica no acesso).
       setSetores([...setoresDisponiveis]);
+      setTodasUnidades(true);
+      setUnidades([]);
       setAplicabilidade("");
       setLinksTexto("");
       setDataPostagem(dataHojeBr());
@@ -950,6 +976,17 @@ function PoliticaDialog({
   }
 
   async function gravar() {
+    if (podeEditarUnidades && !todasUnidades && unidades.length === 0) {
+      toast.error('Marque ao menos uma unidade, ou "Todas as unidades".');
+      return;
+    }
+    // Unidades aplicáveis: quem não é da Qualidade mantém as que já estavam gravadas.
+    const unidadesFinais = !podeEditarUnidades
+      ? (politica?.unidades ?? [])
+      : todasUnidades
+        ? []
+        : unidades;
+
     let anexoFinal: PoliticaAnexo | null = politica?.anexo ?? null;
 
     if (arquivo) {
@@ -1070,6 +1107,7 @@ function PoliticaDialog({
       titulo: titulo.trim(),
       objetivo: objetivo.trim(),
       setores: setoresFinais,
+      unidades: unidadesFinais,
       aplicabilidade: aplicabilidade.trim(),
       links,
       dataPostagem: dataPostagem.trim() || dataHojeBr(),
@@ -1169,6 +1207,53 @@ function PoliticaDialog({
             <p className="text-xs italic text-[#94A3B8]">
               Todos já vêm selecionados — desmarque as áreas que não se aplicam. Implica no acesso.
             </p>
+          </Campo>
+
+          <Campo rotulo="Unidades aplicáveis">
+            {podeEditarUnidades ? (
+              <>
+                <label
+                  htmlFor="unidade-politica-todas"
+                  className="mb-2 flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#E9EEF5] px-3 py-2.5 text-[13px] font-semibold text-[#1F2937] transition hover:border-[#D9E0EA] hover:bg-[#F8FAFC]"
+                >
+                  <Checkbox
+                    id="unidade-politica-todas"
+                    checked={todasUnidades}
+                    onCheckedChange={(valor) => {
+                      const marcado = valor === true;
+                      setTodasUnidades(marcado);
+                      if (marcado) setUnidades([]);
+                    }}
+                  />
+                  Todas as unidades
+                </label>
+                {!todasUnidades && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {opcoesUnidades.map((unidade) => (
+                      <label
+                        key={unidade.id}
+                        htmlFor={`unidade-politica-${unidade.id}`}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#E9EEF5] px-3 py-2.5 text-[13px] text-[#1F2937] transition hover:border-[#D9E0EA] hover:bg-[#F8FAFC]"
+                      >
+                        <Checkbox
+                          id={`unidade-politica-${unidade.id}`}
+                          checked={unidades.includes(unidade.nome)}
+                          onCheckedChange={() => alternarUnidade(unidade.nome)}
+                        />
+                        {unidade.nome}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs italic text-[#94A3B8]">
+                  Só a Qualidade altera as unidades. A unidade só vê a política se ela estiver marcada para ela.
+                </p>
+              </>
+            ) : (
+              <p className="text-[13px] text-[#1F2937]">
+                {rotuloUnidadesPolitica(politica?.unidades)}
+              </p>
+            )}
           </Campo>
 
           <Campo rotulo="Aplicabilidade">

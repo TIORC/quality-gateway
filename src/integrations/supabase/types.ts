@@ -2018,6 +2018,7 @@ export type Database = {
           status: string
           sugestoes: NonNullable<Json>
           titulo: string
+          unidades: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -2046,6 +2047,7 @@ export type Database = {
           status?: string
           sugestoes?: NonNullable<Json>
           titulo: string
+          unidades?: string[]
           updated_at?: string
         }
         Update: {
@@ -2073,6 +2075,7 @@ export type Database = {
           status?: string
           sugestoes?: NonNullable<Json>
           titulo?: string
+          unidades?: string[]
           updated_at?: string
         }
         Relationships: []
