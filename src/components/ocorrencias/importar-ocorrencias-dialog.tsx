@@ -492,7 +492,6 @@ const OBRIGATORIAS_OCORRENCIA: DadoOcorrencia[] = [
   "origem",
   "area",
   "descricao",
-  "consequencia",
 ];
 
 /** Como reconhecer, pelo nome do campo do formulário de Reclamação, cada dado da planilha. */
@@ -577,13 +576,10 @@ function lerPlanilhaOcorrencias(
       );
     }
     if (!area) erros.push("Área envolvida vazia.");
-    for (const [rotulo, v] of [
-      ["Descrição", descricao],
-      ["Consequência", consequencia],
-    ] as const) {
-      if (!v) erros.push(`${rotulo} vazia.`);
-      else if (v.length > LIMITE_TEXTO_NC) erros.push(`${rotulo} com mais de ${LIMITE_TEXTO_NC} caracteres.`);
-    }
+    if (!descricao) erros.push("Descrição vazia.");
+    else if (descricao.length > LIMITE_TEXTO_NC) erros.push(`Descrição com mais de ${LIMITE_TEXTO_NC} caracteres.`);
+    // Consequência é opcional; quando preenchida, segue o mesmo limite de tamanho.
+    if (consequencia.length > LIMITE_TEXTO_NC) erros.push(`Consequência com mais de ${LIMITE_TEXTO_NC} caracteres.`);
 
     // Planilha de origem: guardada para a reimportação encontrar a mesma ocorrência.
     const planilha: Respostas = {
