@@ -220,6 +220,7 @@ const AUTOR_IMPORTACAO_MULTAS = "Kaylane Oliveira";
 
 /** Cabeçalho do modelo de multas: o mesmo da planilha do formulário, na mesma ordem. */
 const COLUNAS_MODELO_MULTAS = [
+  "Carimbo de data/hora",
   "N°da multa",
   "Julgamento",
   "Responsável pelo processo",
@@ -447,6 +448,7 @@ function tipoDaPlanilha(tipo: TipoOcorrencia): TipoPlanilha {
 
 /** Cabeçalho do modelo: as colunas da planilha de NC/Reclamação usadas na abertura. */
 const COLUNAS_MODELO_OCORRENCIAS = [
+  "Carimbo de data/hora",
   "N°",
   "Origem",
   "Empresa",
