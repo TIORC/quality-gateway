@@ -32,6 +32,8 @@ export interface FiltrosOcorrenciasValor {
   pessoa: string;
   setor: string;
   situacao: SituacaoFiltro;
+  /** Trecho do assunto (título) a procurar; vazio = sem busca. */
+  assunto: string;
 }
 
 export const FILTROS_VAZIOS: FiltrosOcorrenciasValor = {
@@ -39,7 +41,13 @@ export const FILTROS_VAZIOS: FiltrosOcorrenciasValor = {
   pessoa: "",
   setor: "",
   situacao: "",
+  assunto: "",
 };
+
+/** Minúsculas e sem acentos, para a busca por assunto ("Não" acha "nao" e "NÃO"). */
+function normalizarBusca(texto: string): string {
+  return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
 
 /** Quais pessoas e setores o usuário pode escolher nos filtros. */
 export type EscopoFiltros =
@@ -65,7 +73,9 @@ export function aplicarFiltrosOcorrencias(
   ocorrencias: Ocorrencia[],
   filtros: FiltrosOcorrenciasValor,
 ): Ocorrencia[] {
+  const buscaAssunto = normalizarBusca(filtros.assunto.trim());
   return ocorrencias.filter((o) => {
+    if (buscaAssunto && !normalizarBusca(o.titulo ?? "").includes(buscaAssunto)) return false;
     if (filtros.tipoId && o.tipoId !== filtros.tipoId) return false;
     if (filtros.pessoa && !pessoasDe(o).includes(filtros.pessoa)) return false;
     if (filtros.setor && !setoresDe(o).includes(filtros.setor)) return false;
@@ -110,10 +120,21 @@ export function FiltrosOcorrencias({
     () => tipos.map((t) => ({ id: t.id, nome: t.nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     [tipos],
   );
-  const algumFiltro = valor.tipoId || valor.pessoa || valor.setor || valor.situacao;
+  const algumFiltro = valor.tipoId || valor.pessoa || valor.setor || valor.situacao || valor.assunto;
 
   return (
     <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+        <p className={rotulo}>Buscar por assunto</p>
+        <input
+          type="search"
+          value={valor.assunto}
+          onChange={(e) => onChange({ ...valor, assunto: e.target.value })}
+          placeholder="Digite parte do assunto (ex.: Não)"
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
+
       <div className="space-y-1">
         <p className={rotulo}>Tipo de ocorrência</p>
         <Select
