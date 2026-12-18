@@ -44,6 +44,9 @@ import type {
 import { NOME_DOCUMENTO_PADRAO } from "@/lib/atas";
 import { documentoVazio, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
 import { atualizarAta, criarAta, efetivarAta } from "@/lib/atas-crud";
+import { SigiloPainel } from "@/components/sigilo-painel";
+import { conteudoSigilosoDaAta, protegerDocumento } from "@/lib/atas-sigilo";
+import { useSigiloDesbloqueado } from "@/lib/sigilo";
 import {
   indicesComErro,
   lerAtaDeTexto,
@@ -169,6 +172,11 @@ export function AtaDialog({
   const [textoColado, setTextoColado] = useState("");
   const [avisosImportacao, setAvisosImportacao] = useState<AvisoImportacao[]>([]);
   const [importou, setImportou] = useState(false);
+  const [sigilosa, setSigilosa] = useState(false);
+  const [sigiloCarregado, setSigiloCarregado] = useState(false);
+  const sigiloAberto = useSigiloDesbloqueado();
+  // Ata sigilosa já salva: só edita depois de abrir o conteúdo com a senha.
+  const aguardandoSigilo = ata?.documento.sigilosa === true && !sigiloCarregado;
 
   const editando = ata !== null;
   const origem = origemDaAta(ata);
@@ -214,6 +222,8 @@ export function AtaDialog({
     setAprovadoPor(doc.aprovadoPor);
     setRevisao(doc.revisao || "1");
     setDataRevisao(doc.dataRevisao || dataDeHoje());
+    setSigilosa(ata?.documento.sigilosa === true);
+    setSigiloCarregado(false);
     if (ata) {
       setTipoReuniaoId(ata.tipoReuniaoId ?? "");
       setTitulo(ata.titulo);
@@ -227,6 +237,35 @@ export function AtaDialog({
       setTexto("");
     }
   }, [aberto, ata]);
+
+  // Abre o conteúdo cifrado da ata sigilosa assim que o sigilo é desbloqueado.
+  useEffect(() => {
+    if (!aberto || !ata?.documento.sigilosa || !sigiloAberto || sigiloCarregado) return;
+    let ativo = true;
+    conteudoSigilosoDaAta(ata.documento)
+      .then((c) => {
+        if (!ativo) return;
+        setAreas(c.areas);
+        setHorario(c.horario);
+        setPauta(c.pauta.length > 0 ? c.pauta.map((l) => ({ ...l, id: novoId() })) : pautaInicial());
+        setPlano(c.plano.length > 0 ? c.plano.map((l) => ({ ...l, id: novoId() })) : planoInicial());
+        setParticipantes(c.participantes.map((l) => ({ ...l, id: novoId() })));
+        setElaboradoPor(c.elaboradoPor);
+        setAprovadoPor(c.aprovadoPor);
+        setTexto(c.texto);
+        setSigiloCarregado(true);
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível abrir o conteúdo sigiloso."));
+    return () => {
+      ativo = false;
+    };
+  }, [aberto, ata, sigiloAberto, sigiloCarregado]);
+
+  /** Documento e texto prontos para gravar; cifrados quando a ata é sigilosa. */
+  async function paraGravar(): Promise<{ documento: DocumentoAta; texto: string }> {
+    const documento = montarDocumento();
+    return sigilosa ? protegerDocumento(documento, texto) : { documento, texto };
+  }
 
   // Edição: mantém o tipo atual mesmo que ele tenha sido desativado depois.
   const opcoesTipos = editando
@@ -326,9 +365,14 @@ export function AtaDialog({
 
   async function efetivar() {
     if (salvando || !ata) return;
+    if (aguardandoSigilo) {
+      toast.error("Desbloqueie o sigilo para enviar esta ata.");
+      return;
+    }
     setConfirmarEfetivacao(false);
     setSalvando(true);
     try {
+      const gravar = await paraGravar();
       await atualizarAta(
         ata.id,
         {
@@ -336,13 +380,17 @@ export function AtaDialog({
           tipoReuniaoId: origem === "sistema" ? tipoReuniaoId || null : null,
           titulo: titulo.trim(),
           dataReuniao: dataReuniao.trim(),
-          texto,
-          documento: montarDocumento(),
+          texto: gravar.texto,
+          documento: gravar.documento,
         },
         getSession(),
       );
       const criados = await efetivarAta(ata.id, getSession());
-      toast.success(`Ata enviada aos convocados: ${criados} plano(s) de ação criados.`);
+      toast.success(
+        sigilosa
+          ? "Ata sigilosa enviada aos convocados. Planos de ação não são gerados automaticamente para atas sigilosas."
+          : `Ata enviada aos convocados: ${criados} plano(s) de ação criados.`,
+      );
       onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -353,6 +401,14 @@ export function AtaDialog({
 
   async function salvar() {
     if (salvando) return;
+    if (aguardandoSigilo) {
+      toast.error("Desbloqueie o sigilo para salvar esta ata.");
+      return;
+    }
+    if (sigilosa && !sigiloAberto) {
+      toast.error("Desbloqueie o sigilo com a senha para salvar uma ata sigilosa.");
+      return;
+    }
     if (!titulo.trim()) {
       toast.error("Informe o título da ata.");
       return;
@@ -362,15 +418,16 @@ export function AtaDialog({
       return;
     }
     setSalvando(true);
-    const entrada = {
-      origem,
-      tipoReuniaoId: origem === "sistema" ? tipoReuniaoId || null : null,
-      titulo: titulo.trim(),
-      dataReuniao: dataReuniao.trim(),
-      texto,
-      documento: montarDocumento(),
-    };
     try {
+      const gravar = await paraGravar();
+      const entrada = {
+        origem,
+        tipoReuniaoId: origem === "sistema" ? tipoReuniaoId || null : null,
+        titulo: titulo.trim(),
+        dataReuniao: dataReuniao.trim(),
+        texto: gravar.texto,
+        documento: gravar.documento,
+      };
       if (editando) {
         await atualizarAta(ata.id, entrada, getSession());
         toast.success("Ata atualizada");
@@ -438,6 +495,16 @@ export function AtaDialog({
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.6fr)]">
           <div className="min-w-0 space-y-6 lg:max-h-[calc(94vh-170px)] lg:overflow-y-auto lg:pr-1">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={sigilosa}
+                disabled={ata?.documento.sigilosa === true}
+                onChange={(e) => setSigilosa(e.target.checked)}
+              />
+              Ata sigilosa (conteúdo cifrado; só abre com a senha do sigilo)
+            </label>
+            {sigilosa && !sigiloAberto ? <SigiloPainel sessao={getSession()} /> : null}
             {/* Importação por texto */}
             {!editando || ata?.status === "rascunho" ? (
               <section className="space-y-2 rounded-lg border border-dashed border-primary/40 bg-muted/40 p-3">

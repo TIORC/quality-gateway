@@ -140,6 +140,10 @@ export interface DocumentoAta {
   revisao: string;
   /** Data da revisão no formato `AAAA-MM-DD`. */
   dataRevisao: string;
+  /** Ata sigilosa: o conteúdo (pauta, plano, participantes, texto…) está em `cifrado`. */
+  sigilosa?: boolean;
+  /** Conteúdo sigiloso cifrado no navegador (ver `src/lib/sigilo.ts`). */
+  cifrado?: string;
 }
 
 /** Nome do documento no cabeçalho quando a ata não define outro. */

@@ -144,6 +144,8 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
     aprovadoPor: textoDe(o["aprovadoPor"]),
     revisao: textoDe(o["revisao"]) || base.revisao,
     dataRevisao: textoDe(o["dataRevisao"]),
+    sigilosa: o["sigilosa"] === true,
+    cifrado: textoDe(o["cifrado"]),
   };
 }
 

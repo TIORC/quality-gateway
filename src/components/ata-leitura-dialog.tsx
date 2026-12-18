@@ -14,6 +14,9 @@ import {
 import { toast } from "sonner";
 import { AtaCienciaPainel } from "@/components/ata-ciencia-painel";
 import { AtaPrevia } from "@/components/ata-previa";
+import { SigiloPainel } from "@/components/sigilo-painel";
+import { conteudoSigilosoDaAta, type ConteudoSigiloso } from "@/lib/atas-sigilo";
+import { useSigiloDesbloqueado } from "@/lib/sigilo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -283,22 +286,40 @@ export function AtaLeituraDialog({
     }
   }
 
+  // Ata sigilosa: o conteúdo só aparece depois de desbloquear o sigilo.
+  const sigiloAberto = useSigiloDesbloqueado();
+  const [conteudo, setConteudo] = useState<ConteudoSigiloso | null>(null);
+  const sigilosa = ata?.documento.sigilosa === true;
+  useEffect(() => {
+    setConteudo(null);
+    if (!ata || !sigilosa || !sigiloAberto) return;
+    let ativo = true;
+    conteudoSigilosoDaAta(ata.documento)
+      .then((c) => ativo && setConteudo(c))
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível abrir o conteúdo sigiloso."));
+    return () => {
+      ativo = false;
+    };
+  }, [ata, sigilosa, sigiloAberto]);
+
   const temColaboradores = catalogo.colaboradores.some((c) => (c.email ?? "").trim());
 
   // Arquivo da ata: o mesmo documento do cadastro (modelo da ORCOMA), sem o texto livre.
-  const arquivo = ata ? (
+  const arquivo = ata && sigilosa && !conteudo ? (
+    <SigiloPainel sessao={sessao} />
+  ) : ata ? (
     <AtaPrevia
       nomeDocumento={ata.documento.nomeDocumento}
       titulo={ata.titulo}
       dataReuniao={ata.dataReuniao}
-      areas={ata.documento.areas}
-      horario={ata.documento.horario}
-      pauta={ata.documento.pauta}
-      plano={ata.documento.plano}
-      participantes={ata.documento.participantes}
+      areas={conteudo?.areas ?? ata.documento.areas}
+      horario={conteudo?.horario ?? ata.documento.horario}
+      pauta={conteudo?.pauta ?? ata.documento.pauta}
+      plano={conteudo?.plano ?? ata.documento.plano}
+      participantes={conteudo?.participantes ?? ata.documento.participantes}
       texto=""
-      elaboradoPor={ata.documento.elaboradoPor}
-      aprovadoPor={ata.documento.aprovadoPor}
+      elaboradoPor={conteudo?.elaboradoPor ?? ata.documento.elaboradoPor}
+      aprovadoPor={conteudo?.aprovadoPor ?? ata.documento.aprovadoPor}
       revisao={ata.documento.revisao}
       dataRevisao={ata.documento.dataRevisao}
     />
