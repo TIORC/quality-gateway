@@ -18,6 +18,8 @@ import { PanelShell } from "@/components/panel-shell";
 import { AgendaAtas } from "@/components/agenda-atas";
 import { AtaDialog } from "@/components/ata-dialog";
 import { AtaLeituraDialog } from "@/components/ata-leitura-dialog";
+import { AtaPlanosDialog } from "@/components/ata-planos-dialog";
+import { listarPlanosPorAta, type ResumoPlanosAta } from "@/lib/atas-planos";
 import { TipoReuniaoDialog } from "@/components/tipo-reuniao-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -710,6 +712,19 @@ function PainelReunioes({
   const [filtroInicio, setFiltroInicio] = useState("");
   const [filtroFim, setFiltroFim] = useState("");
   const [ataVisualizada, setAtaVisualizada] = useState<Ata | null>(null);
+  const [filtroPlanos, setFiltroPlanos] = useState("todas");
+  const [planosPorAta, setPlanosPorAta] = useState<Map<string, ResumoPlanosAta>>(new Map());
+  const [ataComPlanos, setAtaComPlanos] = useState<Ata | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    listarPlanosPorAta()
+      .then((mapa) => ativo && setPlanosPorAta(mapa))
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [atas]);
 
   const tipoPorId = useMemo(() => new Map(tipos.map((tipo) => [tipo.id, tipo])), [tipos]);
 
@@ -722,9 +737,10 @@ function PainelReunioes({
       if (filtroStatus !== "todos" && ata.status !== filtroStatus) return false;
       if (filtroInicio && ata.dataReuniao < filtroInicio) return false;
       if (filtroFim && ata.dataReuniao > filtroFim) return false;
+      if (filtroPlanos === "pendentes" && !((planosPorAta.get(ata.id)?.abertos ?? 0) > 0)) return false;
       return true;
     });
-  }, [atas, busca, filtroTipo, filtroOrigem, filtroStatus, filtroInicio, filtroFim]);
+  }, [atas, busca, filtroTipo, filtroOrigem, filtroStatus, filtroInicio, filtroFim, filtroPlanos, planosPorAta]);
 
   if (carregando) {
     return (
@@ -807,6 +823,15 @@ function PainelReunioes({
               ))}
             </SelectContent>
           </Select>
+          <Select value={filtroPlanos} onValueChange={setFiltroPlanos}>
+            <SelectTrigger className="h-9 w-full lg:w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas (planos)</SelectItem>
+              <SelectItem value="pendentes">Com planos pendentes</SelectItem>
+            </SelectContent>
+          </Select>
           <div className="flex items-center gap-2">
             <Input
               type="date"
@@ -860,6 +885,26 @@ function PainelReunioes({
                         {ata.tipoReuniaoId ? (tipo?.nome ?? "Tipo removido") : "Ata simples"} ·{" "}
                         {ORIGEM_ATA_LABELS[ata.origem]}
                       </p>
+                      {planosPorAta.get(ata.id) ? (
+                        <button
+                          type="button"
+                          onClick={() => setAtaComPlanos(ata)}
+                          className="mt-2 flex w-56 flex-col gap-1 text-left"
+                          title="Ver os planos de ação desta ata"
+                        >
+                          <span className="text-[11.5px] text-[#64748B]">
+                            Planos: {planosPorAta.get(ata.id)!.concluidos} de{" "}
+                            {planosPorAta.get(ata.id)!.total} concluídos ·{" "}
+                            {planosPorAta.get(ata.id)!.percentual}%
+                          </span>
+                          <span className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                            <span
+                              className="block h-full rounded-full bg-emerald-500"
+                              style={{ width: `${planosPorAta.get(ata.id)!.percentual}%` }}
+                            />
+                          </span>
+                        </button>
+                      ) : null}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <Button
@@ -893,6 +938,11 @@ function PainelReunioes({
         )}
       </div>
 
+      <AtaPlanosDialog
+        titulo={ataComPlanos?.titulo ?? ""}
+        resumo={ataComPlanos ? (planosPorAta.get(ataComPlanos.id) ?? null) : null}
+        onFechar={() => setAtaComPlanos(null)}
+      />
       <AtaLeituraDialog
         aberto={ataVisualizada !== null}
         ata={ataVisualizada}
