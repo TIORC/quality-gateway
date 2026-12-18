@@ -859,7 +859,12 @@ export function setoresDoFormulario(campos: CampoFormulario[], respostas: Respos
 
 export function setoresEnvolvidosDe(o: Pick<Ocorrencia, "respostas">): string[] {
   const v = o.respostas[CHAVE_SETORES_ENVOLVIDOS];
-  return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
+  if (!Array.isArray(v)) return [];
+  // "Comercial Prospecção" (planilha) é o setor "Comercial"; sem repetir se os dois vierem juntos.
+  const nomes = v
+    .filter((s): s is string => typeof s === "string")
+    .map((s) => (/^comercial\s+prospec[cç][aã]o$/i.test(s.trim()) ? "Comercial" : s));
+  return [...new Set(nomes)];
 }
 
 /**

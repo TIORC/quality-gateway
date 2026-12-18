@@ -260,6 +260,8 @@ const SETORES_EQUIVALENTES: Record<string, string> = {
   "ti / desenvolvimento": "TI - Desenvolvimento",
   "ti/desenvolvimento": "TI - Desenvolvimento",
   "ti - desenvolvimento": "TI - Desenvolvimento",
+  // "Comercial Prospecção" é o mesmo setor "Comercial".
+  "comercial prospeccao": "Comercial",
   // "Comercial" é setor próprio (não é apelido de "Comercial - Maracás").
   // "Contábil" é o único setor contábil: o departamento "Contábil" do Gestta é o dele.
   contabil: "Contábil",
