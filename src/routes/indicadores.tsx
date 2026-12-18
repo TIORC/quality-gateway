@@ -533,6 +533,15 @@ function ocorrenciasDoSetorETipo(lista: Ocorrencia[], setor: string, sigla: stri
   );
 }
 
+const JULGADAS = new Set<string>(["procedente", "parcialmente_procedente", "nao_procedente"]);
+
+function rotuloProcedencia(o: Ocorrencia): string {
+  if (o.procedencia === "procedente") return "Procedente";
+  if (o.procedencia === "parcialmente_procedente") return "Parcialmente procedente";
+  if (o.procedencia === "nao_procedente") return "Não procedente";
+  return "Sem julgamento";
+}
+
 function contarOcorrenciasDoSetor(lista: Ocorrencia[], setor: string) {
   const contar = (sigla: string) => {
     const doTipo = ocorrenciasDoSetorETipo(lista, setor, sigla);
@@ -843,6 +852,9 @@ function ResumoGeral({
             fechadas={improcedentes}
             rotuloAbertas="Procedentes"
             rotuloFechadas="Improcedentes"
+            rodape={`Sem julgamento: ${reclamacoes.length - procedentes - improcedentes} (${
+              reclamacoes.filter((o) => o.status === "encerrada" && !JULGADAS.has(o.procedencia)).length
+            } já fechadas)`}
             onClick={() => setOcorrenciasAberto({ sigla: "RC", titulo: "Reclamações" })}
           />
           <CardAbertasFechadas
@@ -985,6 +997,7 @@ function CardAbertasFechadas({
   onClick,
   rotuloAbertas,
   rotuloFechadas,
+  rodape,
 }: {
   titulo: string;
   siglaAbertas: string;
@@ -995,6 +1008,8 @@ function CardAbertasFechadas({
   /** Rótulo completo (ex.: "Procedentes"); sem ele, usa a sigla + "· Abertas/Fechadas". */
   rotuloAbertas?: string;
   rotuloFechadas?: string;
+  /** Linha de apoio abaixo dos números (ex.: quantas ainda não foram julgadas). */
+  rodape?: string;
 }) {
   return (
     <button
@@ -1014,6 +1029,7 @@ function CardAbertasFechadas({
           <p className="mt-2 text-[30px] font-semibold leading-none text-[#1F2937] dark:text-white">{fechadas}</p>
         </div>
       </div>
+      {rodape ? <p className="mt-3 text-[11px] text-[#64748B]">{rodape}</p> : null}
     </div>
     </button>
   );
@@ -1093,6 +1109,7 @@ function OcorrenciasSheet({
     "Setor que abriu",
     "Setores envolvidos",
     "Situação",
+    "Procedência",
     "Julgamento",
     "Etapa",
     "Abertura",
@@ -1136,6 +1153,7 @@ function OcorrenciasSheet({
                   <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">
                     {o.status === "encerrada" ? "Fechada" : "Aberta"}
                   </td>
+                  <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">{aberto?.sigla === "MT" ? "—" : rotuloProcedencia(o)}</td>
                   <td className="min-w-[260px] border border-[#CBD5E1]/60 px-2 py-1">{textoJulgamento(o)}</td>
                   <td className="whitespace-nowrap border border-[#CBD5E1]/60 px-2 py-1">
                     {o.subetapaAtualNome || o.macroAtual}
