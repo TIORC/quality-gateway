@@ -260,6 +260,12 @@ const SETORES_EQUIVALENTES: Record<string, string> = {
   "ti / desenvolvimento": "TI - Desenvolvimento",
   "ti/desenvolvimento": "TI - Desenvolvimento",
   "ti - desenvolvimento": "TI - Desenvolvimento",
+  // Consultoria Financeira - BPO Financeiro (e a grafia errada "Fiananceiro") é o setor "BPO Financeiro".
+  "bpo financeiro": "BPO Financeiro",
+  "bpo fiananceiro": "BPO Financeiro",
+  "consultoria financeira - bpo financeiro": "BPO Financeiro",
+  "consultoria financeira – bpo financeiro": "BPO Financeiro",
+  "consultoria financeira bpo financeiro": "BPO Financeiro",
   // "Comercial Prospecção" é o mesmo setor "Comercial".
   "comercial prospeccao": "Comercial",
   // "Comercial" é setor próprio (não é apelido de "Comercial - Maracás").
