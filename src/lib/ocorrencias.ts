@@ -862,6 +862,29 @@ export function setoresEnvolvidosDe(o: Pick<Ocorrencia, "respostas">): string[] 
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 }
 
+/**
+ * Procedência considerada nos indicadores: a do julgamento no sistema; se ainda não houve, a
+ * "Procedente / Improcedente" que veio da planilha importada (`procedencia_planilha`).
+ * Os dois valores juntos ("Procedente / Improcedente") contam como parcialmente procedente.
+ */
+export function procedenciaEfetiva(
+  o: Pick<Ocorrencia, "procedencia" | "respostas">,
+): ProcedenciaOcorrencia {
+  if (o.procedencia && o.procedencia !== "pendente") return o.procedencia;
+  const bruto = o.respostas["procedencia_planilha"];
+  if (typeof bruto !== "string") return "pendente";
+  const t = bruto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (!t) return "pendente";
+  if (t.includes("parcial") || (t.includes("improcedente") && /(^|[^im])procedente/.test(t.replace("improcedente", "")))) {
+    return "parcialmente_procedente";
+  }
+  if (t.startsWith("improcedente") || t.startsWith("nao procedente") || t.startsWith("nao-procedente")) {
+    return "nao_procedente";
+  }
+  if (t.startsWith("procedente")) return "procedente";
+  return "pendente";
+}
+
 /** Ocorrência encerrada cuja situação na planilha é "Arquivada" (fica no filtro Arquivadas). */
 export function arquivadaNaPlanilha(o: Pick<Ocorrencia, "respostas">): boolean {
   const v = o.respostas["situacao_planilha"];

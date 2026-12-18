@@ -80,6 +80,7 @@ import {
   categoriasDaParte,
   itensJulgamentoDe,
   ocorrenciaAtrasada,
+  procedenciaEfetiva,
   prefixoNumeroTipo,
   setoresEnvolvidosDe,
   type Ocorrencia,
@@ -536,9 +537,10 @@ function ocorrenciasDoSetorETipo(lista: Ocorrencia[], setor: string, sigla: stri
 const JULGADAS = new Set<string>(["procedente", "parcialmente_procedente", "nao_procedente"]);
 
 function rotuloProcedencia(o: Ocorrencia): string {
-  if (o.procedencia === "procedente") return "Procedente";
-  if (o.procedencia === "parcialmente_procedente") return "Parcialmente procedente";
-  if (o.procedencia === "nao_procedente") return "Não procedente";
+  const p = procedenciaEfetiva(o);
+  if (p === "procedente") return "Procedente";
+  if (p === "parcialmente_procedente") return "Parcialmente procedente";
+  if (p === "nao_procedente") return "Não procedente";
   return "Sem julgamento";
 }
 
@@ -729,13 +731,13 @@ function ResumoGeral({
     itensJulgamentoDe(o).some((p) => categoriasDaParte(p).some((c) => c !== "negligencia")),
   ).length;
   const procedentes = reclamacoes.filter(
-    (o) => o.procedencia === "procedente" || o.procedencia === "parcialmente_procedente",
+    (o) => procedenciaEfetiva(o) === "procedente" || procedenciaEfetiva(o) === "parcialmente_procedente",
   ).length;
-  const improcedentes = reclamacoes.filter((o) => o.procedencia === "nao_procedente").length;
+  const improcedentes = reclamacoes.filter((o) => procedenciaEfetiva(o) === "nao_procedente").length;
   const rcProcedentes = reclamacoes.filter(
-    (o) => o.procedencia === "procedente" || o.procedencia === "parcialmente_procedente",
+    (o) => procedenciaEfetiva(o) === "procedente" || procedenciaEfetiva(o) === "parcialmente_procedente",
   );
-  const rcImprocedentes = reclamacoes.filter((o) => o.procedencia === "nao_procedente");
+  const rcImprocedentes = reclamacoes.filter((o) => procedenciaEfetiva(o) === "nao_procedente");
   const mtNegligencia = multas.filter((o) =>
     itensJulgamentoDe(o).some((p) => categoriasDaParte(p).includes("negligencia")),
   );
@@ -853,7 +855,7 @@ function ResumoGeral({
             rotuloAbertas="Procedentes"
             rotuloFechadas="Improcedentes"
             rodape={`Sem julgamento: ${reclamacoes.length - procedentes - improcedentes} (${
-              reclamacoes.filter((o) => o.status === "encerrada" && !JULGADAS.has(o.procedencia)).length
+              reclamacoes.filter((o) => o.status === "encerrada" && !JULGADAS.has(procedenciaEfetiva(o))).length
             } já fechadas)`}
             onClick={() => setOcorrenciasAberto({ sigla: "RC", titulo: "Reclamações" })}
           />
