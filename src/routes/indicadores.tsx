@@ -517,8 +517,8 @@ function avisarErro(erro: unknown, mensagemPadrao: string) {
 
 /**
  * Multas (MT), Reclamações (RC) e NCs de um setor, todas as competências: abertas e fechadas.
- * Um registro conta para o setor que abriu a ocorrência ou para qualquer setor envolvido nela.
- * "todos" = sem filtro de setor.
+ * Um registro conta para cada setor envolvido nele (quem abriu, como a Qualidade, não conta).
+ * Só quando não há setor envolvido é que vale o setor que abriu. "todos" = sem filtro de setor.
  */
 /** Ocorrências de um tipo (MT, RC ou NC) de um setor; "todos" = todos os setores. */
 function ocorrenciasDoSetorETipo(lista: Ocorrencia[], setor: string, sigla: string): Ocorrencia[] {
@@ -527,7 +527,7 @@ function ocorrenciasDoSetorETipo(lista: Ocorrencia[], setor: string, sigla: stri
     (o) =>
       prefixoNumeroTipo({ nome: o.tipoNome }) === sigla &&
       (alvo === null ||
-        [o.abertaPorSetor, ...setoresEnvolvidosDe(o)].some(
+        (setoresEnvolvidosDe(o).length > 0 ? setoresEnvolvidosDe(o) : [o.abertaPorSetor]).some(
           (s) => !!s && normalizarSetor(unificarSetor(s)) === alvo,
         )),
   );
