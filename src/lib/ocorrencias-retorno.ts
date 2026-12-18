@@ -38,12 +38,12 @@ export function contarRetornosNaoVistos(
   if (!sessao) return 0;
   const email = (sessao.email ?? "").trim().toLowerCase();
   const colaborador = (sessao.colaboradorId ?? "").trim();
-  const vistos = lerVistos();
+  // Contador do menu: só ocorrências abertas (não encerradas) de quem abriu.
   return lista.filter((o) => {
-    if (o.status !== "encerrada") return false;
-    const ehDeQuemAbriu =
+    if (o.status === "encerrada") return false;
+    return (
       (!!email && o.abertaPorEmail.trim().toLowerCase() === email) ||
-      (!!o.abertaPorId && o.abertaPorId === colaborador);
-    return ehDeQuemAbriu && vistos[o.id] !== (o.encerradaEm ?? "");
+      (!!o.abertaPorId && o.abertaPorId === colaborador)
+    );
   }).length;
 }
