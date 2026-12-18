@@ -418,10 +418,13 @@ export async function login(
       .maybeSingle();
 
     if (error) throw error;
-    if (!data || !data.ativo) {
+    if (data && !data.ativo) {
+      return { ok: false, error: "Este acesso está desativado. Procure o administrador do sistema." };
+    }
+    if (!data) {
       return {
         ok: false,
-        error: "Credenciais inválidas. Verifique o e-mail e a senha e tente novamente.",
+        error: "Credenciais inválidas. Verifique o e-mail e a senha ou peça o primeiro acesso ao administrador.",
       };
     }
 
@@ -504,10 +507,10 @@ export async function login(
     persistirSession(sessaoFinal);
     registrarAcessoNoLog("entrou", sessaoFinal);
     return { ok: true, session: sessaoFinal };
-  } catch {
+  } catch (erro) {
     return {
       ok: false,
-      error: "Não foi possível validar o acesso. Verifique a conexão e tente novamente.",
+      error: motivoDoErro(erro, "Não foi possível validar o acesso."),
     };
   }
 }
@@ -570,6 +573,21 @@ export function rolePodeAcessarPainel(session: UserSession | null): boolean {
   return session.nivelAcesso.trim() !== "";
 }
 
+/** Traduz erros do banco para uma mensagem que explica o motivo. */
+export function motivoDoErro(erro: unknown, padrao: string): string {
+  const texto = String((erro as { message?: unknown } | null)?.message ?? erro ?? "");
+  if (/row-level security|permission denied|not authorized|jwt/i.test(texto)) {
+    return "Você não tem permissão para esta ação ou sua sessão expirou. Entre novamente e tente de novo.";
+  }
+  if (/duplicate key|already exists|unique/i.test(texto)) {
+    return "Já existe um acesso cadastrado com este e-mail.";
+  }
+  if (/failed to fetch|network|timeout/i.test(texto)) {
+    return "Falha de conexão com o servidor. Verifique a internet e tente novamente.";
+  }
+  return texto ? `${padrao} Motivo: ${texto}` : padrao;
+}
+
 /** Gera um salt aleatório em hexadecimal (um por usuário). */
 export function gerarSalt(): string {
   const bytes = new Uint8Array(16);
@@ -612,7 +630,7 @@ export async function criarAcessoColaborador(
     .select("id,nome,email,cargo,setor")
     .eq("id", colaboradorId)
     .maybeSingle();
-  if (erroColaborador) throw new Error(String(erroColaborador.message ?? erroColaborador));
+  if (erroColaborador) throw new Error(motivoDoErro(erroColaborador, "Não foi possível buscar o colaborador."));
   if (!colaborador) throw new Error("Colaborador não encontrado.");
 
   const salt = gerarSalt();
@@ -642,7 +660,7 @@ export async function criarAcessoColaborador(
   const { error } = existente
     ? await client.from("usuarios").update(registro).eq("id", existente.id)
     : await client.from("usuarios").insert({ id: `usr_${colaboradorId}`, ...registro });
-  if (error) throw new Error(String(error.message ?? error));
+  if (error) throw new Error(motivoDoErro(error, "Não foi possível salvar o acesso de login."));
 }
 
 /** E-mails que já possuem acesso de login (para o badge "Tem login"). */

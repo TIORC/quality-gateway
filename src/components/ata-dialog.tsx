@@ -440,8 +440,8 @@ export function AtaDialog({
           <div className="min-w-0 space-y-6 lg:max-h-[calc(94vh-170px)] lg:overflow-y-auto lg:pr-1">
             {/* Importação por texto */}
             {!editando || ata?.status === "rascunho" ? (
-              <section className="space-y-2 rounded-lg border border-dashed border-[#93C5FD] bg-[#F8FAFF] p-3">
-                <h3 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#1E3A8A]">
+              <section className="space-y-2 rounded-lg border border-dashed border-primary/40 bg-muted/40 p-3">
+                <h3 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-primary">
                   <ClipboardPaste className="h-3.5 w-3.5" /> Colar a ata em texto
                 </h3>
                 <Textarea
@@ -450,10 +450,10 @@ export function AtaDialog({
                   placeholder={
                     "ATA: Reunião semanal de lideranças\nDATA: 16/12/2026\nINICIO: 08:00\nFIM: 09:30\n\n#ITENS\nitem|area|tema|descricao\n1|Fiscal|Teste|Descrição\n\n#PLANOS\nnumero|o que|como|quem|quando\nPA 1.1|Teste|Como fazer|Qualidade|até 16/12/2026\n\n#PRESENTES\nnome|setor|situacao\nFulano|Fiscal|[x] presente [ ] ausente [ ] ausente férias"
                   }
-                  className="min-h-[110px] font-mono text-[12px]"
+                  className="min-h-[110px] bg-background font-mono text-[12px] text-foreground placeholder:text-muted-foreground"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11.5px] text-[#64748B]">
+                  <p className="text-[11.5px] text-muted-foreground">
                     Substitui título, data, horário, pauta, plano e presentes. Depois você corrige
                     qualquer campo.
                   </p>
@@ -462,7 +462,7 @@ export function AtaDialog({
                   </Button>
                 </div>
                 {avisosImportacao.length > 0 ? (
-                  <ul className="space-y-1 rounded-md bg-[#FEF2F2] p-2 text-[12px] text-[#991B1B]">
+                  <ul className="space-y-1 rounded-md bg-destructive/10 p-2 text-[12px] text-destructive">
                     {avisosImportacao.map((a, i) => (
                       <li key={i} className="flex gap-1.5">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
