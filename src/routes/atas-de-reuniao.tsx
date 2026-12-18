@@ -18,6 +18,7 @@ import { PanelShell } from "@/components/panel-shell";
 import { AgendaAtas } from "@/components/agenda-atas";
 import { AtaDialog } from "@/components/ata-dialog";
 import { AtaLeituraDialog } from "@/components/ata-leitura-dialog";
+import { AcervoAtas } from "@/components/acervo-atas";
 import { AtaPlanosDialog } from "@/components/ata-planos-dialog";
 import { listarPlanosPorAta, type ResumoPlanosAta } from "@/lib/atas-planos";
 import { TipoReuniaoDialog } from "@/components/tipo-reuniao-dialog";
@@ -301,7 +302,14 @@ function AtasDeReuniao() {
               {previstas.length}
             </span>
           </TabsTrigger>
+          <TabsTrigger value="acervo" className="gap-1.5">
+            Acervo
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="acervo">
+          <AcervoAtas sessao={sessao} podeGerir={podeGerenciar} />
+        </TabsContent>
 
         <TabsContent value="agenda">
           <AgendaAtas
