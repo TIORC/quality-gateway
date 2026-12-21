@@ -59,8 +59,14 @@ const ROTAS_QUALIDADE: AppRoutePath[] = TODAS_AS_ROTAS.filter(
   (rota) => rota !== "/configuracoes" && rota !== ROTA_LOGS,
 );
 
-/** Colaborador: públicas + os próprios indicadores. */
-const ROTAS_COLABORADOR: AppRoutePath[] = [...ROTAS_PUBLICAS, "/indicadores"];
+/**
+ * Colaborador: públicas, menos Atas de Reunião e Colaboradores, + os próprios indicadores.
+ * Grupos de acesso podem liberar essas telas de novo (`rotasDeGrupos`).
+ */
+const ROTAS_COLABORADOR: AppRoutePath[] = [
+  ...ROTAS_PUBLICAS.filter((rota) => rota !== "/atas-de-reuniao" && rota !== "/funcionarios"),
+  "/indicadores",
+];
 
 /** Diretoria: públicas + indicadores da própria unidade (somente leitura). */
 const ROTAS_DIRETORIA: AppRoutePath[] = [...ROTAS_PUBLICAS, "/indicadores"];
