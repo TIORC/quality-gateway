@@ -71,6 +71,13 @@
       "when": 1797426072580,
       "tag": "0009_fechar_acesso_anonimo_avisos_seguranca",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797964158890,
+      "tag": "0010_politicas_unidades_aplicaveis",
+      "breakpoints": true
     }
   ]
 }
