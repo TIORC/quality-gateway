@@ -109,6 +109,7 @@ import {
   tipoEhReclamacao,
   tipoEhErroOperacional,
   ETAPAS_ERRO_OPERACIONAL,
+  STATUS_OCORRENCIA_LABELS,
   type CampoFormulario,
   type EtapaTipo,
   type MacroFluxo,
@@ -137,6 +138,7 @@ import {
   podeVerDashboardOcorrencias,
   veTodasAsOcorrencias,
   mencionaAPessoaOuSetor,
+  veApenasResumo,
 } from "@/lib/ocorrencias-permissoes";
 import { carregarColaboradores, traduzErro } from "@/lib/organizacao";
 
@@ -308,6 +310,8 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
     if (aba === "todas") return true;
     if (aba === "equipe") return setorDaEquipe(o);
     if (aba === "mencionaram") return mencionaAPessoaOuSetor(session, o, participantesJulgamentoDe(o));
+    // "Que eu abri": só as que a própria pessoa abriu. As demais ficam em "Que me mencionaram".
+    if (aba === "abri") return propria;
     // Setor envolvido (marcado no formulário) acompanha para dar ciência.
     const meuSetor = normalizarSetor(session?.setor);
     const setorEnvolvido =
@@ -587,12 +591,14 @@ function Ocorrencias({ equipe = false }: { equipe?: boolean } = {}) {
                   <KanbanOcorrencias
                     ocorrencias={porAba(aba.valor)}
                     carregando={carregando}
+                    sessao={session}
                     onDetalhar={(o) => setOcorrenciaSelecionada(o)}
                   />
                 ) : (
                   <ListaOcorrencias
                     ocorrencias={porAba(aba.valor)}
                     tipos={tipos.data ?? []}
+                    sessao={session}
                     carregando={carregando}
                     chaveFiltro={`${aba.valor}|${JSON.stringify(filtros)}`}
                     onAbrir={() => abrirNovaOcorrencia()}
@@ -893,10 +899,12 @@ function iniciaisDe(nome: string): string {
 function KanbanOcorrencias({
   ocorrencias,
   carregando,
+  sessao,
   onDetalhar,
 }: {
   ocorrencias: Ocorrencia[];
   carregando: boolean;
+  sessao: ReturnType<typeof getSession>;
   onDetalhar: (o: Ocorrencia) => void;
 }) {
   const [expandidas, setExpandidas] = useState<Record<number, boolean>>({});
@@ -929,6 +937,23 @@ function KanbanOcorrencias({
           </div>
           <div className="space-y-3">
             {visiveis.map((o) => {
+              if (veApenasResumo(sessao, o)) {
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => onDetalhar(o)}
+                    className="w-full rounded-xl border border-[#D9E0EA] bg-white p-3 text-left shadow-sm transition hover:shadow-md"
+                  >
+                    <p className="break-words text-[13px] font-semibold leading-snug text-[#1F2937]">
+                      {o.titulo || "—"}
+                    </p>
+                    <p className="mt-2 text-[11px] text-[#64748B]">
+                      {STATUS_OCORRENCIA_LABELS[o.status]} · aberta em {FormatadorSla.formatarData(o.createdAt)}
+                    </p>
+                  </button>
+                );
+              }
               const impedida = !!o.impedidaEm;
               const encerrada = o.status === "encerrada";
               const atrasada = ocorrenciaAtrasada(o);
@@ -1028,6 +1053,7 @@ function ListaOcorrencias({
   tipos,
   carregando,
   chaveFiltro,
+  sessao,
   onAbrir,
   onDetalhar,
 }: {
@@ -1036,6 +1062,7 @@ function ListaOcorrencias({
   carregando: boolean;
   /** Muda quando aba ou filtros mudam; volta para a página 1. */
   chaveFiltro: string;
+  sessao: ReturnType<typeof getSession>;
   onAbrir: () => void;
   onDetalhar: (o: Ocorrencia) => void;
 }) {
@@ -1081,23 +1108,50 @@ function ListaOcorrencias({
   // A partir de lg: a tabela de 8 colunas, que cabe na largura da tela (sem rolagem lateral).
   const COLUNAS =
     "grid-cols-1 lg:grid-cols-[84px_minmax(0,2fr)_96px_minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,1.4fr)_minmax(0,1fr)] lg:items-center lg:gap-3";
+  // Só cabeçalho de colunas quando a lista tem os campos completos (colaborador vê só o resumo).
+  const todasResumo = ocorrencias.every((o) => veApenasResumo(sessao, o));
+
   return (
     <div className="mt-4">
       <div>
-        <div
-          className={`hidden lg:grid ${COLUNAS} px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#64748B]`}
-        >
-          <span>Código</span>
-          <span>Assunto</span>
-          <span>Aberta em</span>
-          <span>Aberta por</span>
-          <span>Tratada por</span>
-          <span>Prioridade</span>
-          <span>Andamento</span>
-          <span>Prazo</span>
-        </div>
+        {!todasResumo && (
+          <div
+            className={`hidden lg:grid ${COLUNAS} px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#64748B]`}
+          >
+            <span>Código</span>
+            <span>Assunto</span>
+            <span>Aberta em</span>
+            <span>Aberta por</span>
+            <span>Tratada por</span>
+            <span>Prioridade</span>
+            <span>Andamento</span>
+            <span>Prazo</span>
+          </div>
+        )}
         <div className="space-y-2">
           {paginacao.itensDaPagina.map((o, indice) => {
+            if (veApenasResumo(sessao, o)) {
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => onDetalhar(o)}
+                  className="grid w-full gap-1 rounded-xl border border-[#D9E0EA] bg-white px-4 py-3 text-left shadow-sm transition hover:bg-[#F8FAFC] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-3"
+                >
+                  <span className="break-words text-[14px] font-semibold leading-snug text-[#1F2937]">
+                    {o.titulo || "—"}
+                  </span>
+                  <span className="text-[13px] text-[#334155]">
+                    <RotuloCelula texto="Status" />
+                    {STATUS_OCORRENCIA_LABELS[o.status]}
+                  </span>
+                  <span className="text-[13px] text-[#334155]">
+                    <RotuloCelula texto="Aberta em" />
+                    {FormatadorSla.formatarData(o.createdAt)}
+                  </span>
+                </button>
+              );
+            }
             const tipo = tipos.find((t) => t.id === o.tipoId);
             const Icone = iconeTipoOcorrencia(tipo?.icone);
             const sla = FormatadorSla.calcular(o.macroAtual, o.prazoEtapa);

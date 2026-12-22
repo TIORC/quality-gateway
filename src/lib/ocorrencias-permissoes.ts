@@ -116,6 +116,15 @@ export function veVisaoCompleta(sessao: UserSession | null | undefined, o: Ocorr
   return papel === "qualidade" || papel === "administrador" || papel === "encarregado" || papel === "lider";
 }
 
+/**
+ * Colaborador comum (solicitante, leitor ou participante sem papel de operação): vê só o
+ * assunto, o status e a data de abertura. Não vê tipo, responsável, etapas, respostas,
+ * comentários nem histórico. Pode dar ciência pelo próprio setor envolvido.
+ */
+export function veApenasResumo(sessao: UserSession | null | undefined, o: Ocorrencia): boolean {
+  return !veVisaoCompleta(sessao, o);
+}
+
 /** Pode agir (aprovar/reprovar/…) na etapa atual da ocorrência. */
 export function podeAgir(sessao: UserSession | null | undefined, o: Ocorrencia): boolean {
   const papel = papelNaOcorrencia(sessao, o);

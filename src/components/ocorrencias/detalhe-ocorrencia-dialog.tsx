@@ -110,6 +110,7 @@ import {
   podeAlterarSetoresEnvolvidos,
   podeReabrirOcorrencia,
   veVisaoCompleta,
+  veApenasResumo,
 } from "@/lib/ocorrencias-permissoes";
 import { traduzErro } from "@/lib/organizacao";
 import { normalizarSetor } from "@/lib/niveis-acesso";
@@ -718,6 +719,91 @@ function DetalheCorpo({
   );
   const mostraAvaliacao =
     gerencia && (o.macroAtual === "avaliacao_eficacia" || o.status !== "em_andamento");
+
+  // Colaborador comum: só assunto, status, data de abertura e a ciência do próprio setor.
+  if (veApenasResumo(session, o)) {
+    const cienciaDoMeuSetor = tipoEhErroOperacional({ nome: o.tipoNome })
+      ? []
+      : setoresEnvolvidos.filter((x) => normalizarSetor(x) === meuSetor);
+    return (
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="break-words">{o.titulo || "Sem título"}</DialogTitle>
+          <DialogDescription>
+            Aberta em {formatarDataHoraBrasilia(o.createdAt)}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl border border-[#D9E0EA] bg-white px-4 py-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+              Status
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
+                o.status === "encerrada" ? "bg-[#ECFDF5] text-[#065F46]" : "bg-[#EEF2FF] text-[#1E3A8A]"
+              }`}
+            >
+              {STATUS_OCORRENCIA_LABELS[o.status]}
+            </span>
+          </div>
+
+          {o.status === "encerrada" && (
+            <div className="space-y-4">
+              <section className="space-y-2">
+                <h3 className="text-[15px] font-bold text-[#1F2937]">Retorno da Qualidade</h3>
+                <h4 className="text-[13px] font-semibold text-[#1F2937]">Como resolvemos:</h4>
+                <p className="whitespace-pre-wrap rounded-xl bg-[#F0FDF4] p-4 text-[14px] leading-relaxed text-[#14532D]">
+                  {o.parecerFinal || "Não registrado."}
+                </p>
+              </section>
+              <p className="border-t border-[#E2E8F0] pt-4 text-[14px] text-[#475569]">
+                Encerrado por{" "}
+                <strong className="text-[#1F2937]">
+                  {eventos.filter((e) => e.acao === "Encerramento").slice(-1)[0]?.autorNome ||
+                    "a Qualidade"}
+                </strong>{" "}
+                — Obrigado pelo registro, ele ajudou a melhorar o processo.
+              </p>
+            </div>
+          )}
+
+          {cienciaDoMeuSetor.length > 0 && (
+            <section className="rounded-xl border border-[#D9E0EA] bg-white p-4">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+                Ciência do seu setor
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {cienciaDoMeuSetor.map((setor) => {
+                  const c = ciencias[setor];
+                  return (
+                    <li
+                      key={setor}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[13px]"
+                    >
+                      <span className="font-medium text-[#1F2937]">{setor}</span>
+                      {c ? (
+                        <span className="text-[12px] text-[#065F46]">
+                          Ciente · {c.por || "—"} · {formatarDataHoraBrasilia(c.em)}
+                        </span>
+                      ) : o.status === "encerrada" ? (
+                        <span className="text-[12px] text-[#94A3B8]">Sem ciência</span>
+                      ) : (
+                        <Button type="button" size="sm" variant="outline" onClick={() => void darCiencia(setor)}>
+                          <CheckCircle2 className="h-4 w-4" />
+                          Dar ciência
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </div>
+      </DialogContent>
+    );
+  }
 
   return (
     <DialogContent className="max-h-[92vh] w-[96vw] max-w-[1400px] overflow-y-auto">
