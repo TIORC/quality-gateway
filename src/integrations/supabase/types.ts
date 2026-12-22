@@ -45,6 +45,84 @@ export type Database = {
         }
         Relationships: []
       }
+      acervo_atas: {
+        Row: {
+          arquivo: string
+          created_at: string
+          data_ata: string
+          enviado_por: string
+          id: string
+          nome: string
+          nome_original: string
+          pasta_id: string | null
+          tamanho: number
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo: string
+          created_at?: string
+          data_ata: string
+          enviado_por?: string
+          id?: string
+          nome: string
+          nome_original?: string
+          pasta_id?: string | null
+          tamanho?: number
+        }
+        Update: {
+          arquivo?: string
+          created_at?: string
+          data_ata?: string
+          enviado_por?: string
+          id?: string
+          nome?: string
+          nome_original?: string
+          pasta_id?: string | null
+          tamanho?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "acervo_atas_pasta_id_fkey"
+            columns: ["pasta_id"]
+            isOneToOne: false
+            referencedRelation: "acervo_pastas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      acervo_pastas: {
+        Row: {
+          created_at: string
+          criado_por: string
+          id: string
+          nome: string
+          pai_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string
+          id?: string
+          nome: string
+          pai_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string
+          id?: string
+          nome?: string
+          pai_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "acervo_pastas_pai_id_fkey"
+            columns: ["pai_id"]
+            isOneToOne: false
+            referencedRelation: "acervo_pastas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agenda_eventos: {
         Row: {
           convidados: NonNullable<Json>
@@ -265,24 +343,33 @@ export type Database = {
         Row: {
           assinado_em: string
           ata: string
+          decisao: string
           hash_conteudo: string
           id: string
+          motivo: string
           usuario: string
+          versao: number
         }
         ComputedFields: never
         Insert: {
           assinado_em?: string
           ata: string
+          decisao?: string
           hash_conteudo?: string
           id?: string
+          motivo?: string
           usuario: string
+          versao?: number
         }
         Update: {
           assinado_em?: string
           ata?: string
+          decisao?: string
           hash_conteudo?: string
           id?: string
+          motivo?: string
           usuario?: string
+          versao?: number
         }
         Relationships: [
           {
@@ -351,6 +438,7 @@ export type Database = {
           tipo_reuniao: string | null
           titulo: string
           updated_at: string
+          versao: number
         }
         ComputedFields: never
         Insert: {
@@ -365,6 +453,7 @@ export type Database = {
           tipo_reuniao?: string | null
           titulo: string
           updated_at?: string
+          versao?: number
         }
         Update: {
           created_at?: string
@@ -378,6 +467,7 @@ export type Database = {
           tipo_reuniao?: string | null
           titulo?: string
           updated_at?: string
+          versao?: number
         }
         Relationships: [
           {
@@ -1550,6 +1640,89 @@ export type Database = {
         }
         Relationships: []
       }
+      orcoins_config: {
+        Row: {
+          ativo: boolean
+          id: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          id?: boolean
+        }
+        Update: {
+          ativo?: boolean
+          id?: boolean
+        }
+        Relationships: []
+      }
+      orcoins_lancamentos: {
+        Row: {
+          acao: string
+          chave: string
+          colaborador_email: string
+          criado_em: string
+          id: string
+          pontos: number
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          chave: string
+          colaborador_email: string
+          criado_em?: string
+          id?: string
+          pontos: number
+        }
+        Update: {
+          acao?: string
+          chave?: string
+          colaborador_email?: string
+          criado_em?: string
+          id?: string
+          pontos?: number
+        }
+        Relationships: []
+      }
+      pdi_objetivos: {
+        Row: {
+          concluido: boolean
+          concluido_em: string | null
+          criado_em: string
+          descricao: string
+          id: string
+          plano_id: string
+          prazo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concluido?: boolean
+          concluido_em?: string | null
+          criado_em?: string
+          descricao: string
+          id?: string
+          plano_id: string
+          prazo?: string | null
+        }
+        Update: {
+          concluido?: boolean
+          concluido_em?: string | null
+          criado_em?: string
+          descricao?: string
+          id?: string
+          plano_id?: string
+          prazo?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pdi_objetivos_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "planos_desenvolvimento"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pesquisas_modelos: {
         Row: {
           created_at: string
@@ -1863,6 +2036,34 @@ export type Database = {
         }
         Relationships: []
       }
+      planos_desenvolvimento: {
+        Row: {
+          colaborador_email: string
+          criado_em: string
+          finalizado_em: string | null
+          id: string
+          prazo: string | null
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          colaborador_email: string
+          criado_em?: string
+          finalizado_em?: string | null
+          id?: string
+          prazo?: string | null
+          titulo: string
+        }
+        Update: {
+          colaborador_email?: string
+          criado_em?: string
+          finalizado_em?: string | null
+          id?: string
+          prazo?: string | null
+          titulo?: string
+        }
+        Relationships: []
+      }
       politica_documentos: {
         Row: {
           caminho: string
@@ -2018,7 +2219,6 @@ export type Database = {
           status: string
           sugestoes: NonNullable<Json>
           titulo: string
-          unidades: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -2047,7 +2247,6 @@ export type Database = {
           status?: string
           sugestoes?: NonNullable<Json>
           titulo: string
-          unidades?: string[]
           updated_at?: string
         }
         Update: {
@@ -2075,7 +2274,6 @@ export type Database = {
           status?: string
           sugestoes?: NonNullable<Json>
           titulo?: string
-          unidades?: string[]
           updated_at?: string
         }
         Relationships: []
@@ -2791,6 +2989,34 @@ export type Database = {
         }
         Relationships: []
       }
+      sigilo_cofre: {
+        Row: {
+          atualizado_em: string
+          dek_envolvida: string
+          id: number
+          iteracoes: number
+          salt: string
+          titulares: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          dek_envolvida: string
+          id?: number
+          iteracoes: number
+          salt: string
+          titulares: string[]
+        }
+        Update: {
+          atualizado_em?: string
+          dek_envolvida?: string
+          id?: number
+          iteracoes?: number
+          salt?: string
+          titulares?: string[]
+        }
+        Relationships: []
+      }
       system_backups: {
         Row: {
           auth_user_count: number
@@ -2943,7 +3169,7 @@ export type Database = {
       }
       unidades: {
         Row: {
-          acesso: Json
+          acesso: NonNullable<Json>
           cidade: string
           created_at: string
           id: string
@@ -2953,7 +3179,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          acesso?: Json
+          acesso?: NonNullable<Json>
           cidade?: string
           created_at?: string
           id: string
@@ -2962,7 +3188,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          acesso?: Json
+          acesso?: NonNullable<Json>
           cidade?: string
           created_at?: string
           id?: string
@@ -3140,6 +3366,7 @@ export type Database = {
           tipo_reuniao: string | null
           titulo: string
           updated_at: string
+          versao: number
         }
         SetofOptions: {
           from: "*"
@@ -3203,6 +3430,7 @@ export type Database = {
           nome: string
         }[]
       }
+      convocados_da_ata: { Args: { ata_id: string }; Returns: string[] }
       criar_agenda_evento: {
         Args: {
           convidados?: Json
@@ -3255,6 +3483,7 @@ export type Database = {
           tipo_reuniao: string | null
           titulo: string
           updated_at: string
+          versao: number
         }
         SetofOptions: {
           from: "*"
@@ -3446,6 +3675,20 @@ export type Database = {
         Args: { acao_id: string; email_caller: string; novo_status: string }
         Returns: undefined
       }
+      orcoins_conceder: {
+        Args: {
+          p_acao: string
+          p_chave: string
+          p_email: string
+          p_pontos: number
+        }
+        Returns: boolean
+      }
+      orcoins_meu_saldo: { Args: Record<PropertyKey, never>; Returns: number }
+      orcoins_registrar_acesso_diario: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       pode_configurar_ocorrencias: {
         Args: { email_caller: string }
         Returns: boolean
@@ -3466,6 +3709,7 @@ export type Database = {
         Args: { email_caller: string }
         Returns: boolean
       }
+      pode_gerir_acervo: { Args: Record<PropertyKey, never>; Returns: boolean }
       pop_recalcular_contadores: { Args: { alvo: string }; Returns: undefined }
       primeiro_acesso_solicitar: {
         Args: { p_email: string; p_token_hash: string }
@@ -3473,6 +3717,15 @@ export type Database = {
       }
       redefinir_senha_solicitar: {
         Args: { p_email: string; p_token_hash: string }
+        Returns: string
+      }
+      registrar_ciencia: {
+        Args: {
+          ata_id: string
+          decisao: string
+          email_caller: string
+          motivo?: string
+        }
         Returns: string
       }
       remover_documento_politica: {
