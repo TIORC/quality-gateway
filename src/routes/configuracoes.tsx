@@ -59,6 +59,7 @@ import {
 } from "@/lib/pops";
 import * as org from "@/lib/organizacao";
 import type { Unidade } from "@/lib/organizacao";
+import { carregarPermissoesExtras } from "@/lib/permissoes-extras";
 
 /** Campo de senha com botão de olho para mostrar/ocultar o texto digitado. */
 function CampoSenha({
@@ -1582,12 +1583,27 @@ function GerirColaboradorDialog({
   const [politicaIdsLiberados, setPoliticaIdsLiberados] = useState<string[]>([]);
   const [liberacaoCarregando, setLiberacaoCarregando] = useState(false);
   const podeLiberar = nivelAcesso === NIVEL_SOMENTE_LIBERADOS;
-  // Criação de acesso de login: sessão de admin ou Desenvolvedor do Sistema.
+  // Criação/redefinição de senha de acesso: liderança da Qualidade (Gestor,
+  // Desenvolvedor do Sistema, admin) ou quem tem a permissão "Redefinir senha".
   const sessionDialog = usePanelSession();
-  const podeCriarLogin =
-    sessionDialog?.role === "admin" || sessionDialog?.nivelAcesso === NIVEL_DESENVOLVEDOR_SISTEMA;
+  const liderancaQualidade = ehLiderancaDaQualidade(sessionDialog);
+  const [permSenhaExtra, setPermSenhaExtra] = useState(false);
+  useEffect(() => {
+    if (liderancaQualidade || !sessionDialog?.colaboradorId) {
+      setPermSenhaExtra(false);
+      return;
+    }
+    let ativo = true;
+    carregarPermissoesExtras(sessionDialog.colaboradorId)
+      .then((valores) => ativo && setPermSenhaExtra(valores.col_senha === true))
+      .catch(() => ativo && setPermSenhaExtra(false));
+    return () => {
+      ativo = false;
+    };
+  }, [liderancaQualidade, sessionDialog?.colaboradorId]);
+  const podeCriarLogin = liderancaQualidade || permSenhaExtra;
   // Edição das permissões de documentos: liderança da Qualidade e admins.
-  const podeEditarPermissoes = ehLiderancaDaQualidade(sessionDialog);
+  const podeEditarPermissoes = liderancaQualidade;
   const [senhaAcesso, setSenhaAcesso] = useState("");
 
   // Re-sincroniza as permissões ao trocar de colaborador no mesmo diálogo.
@@ -1704,8 +1720,12 @@ function GerirColaboradorDialog({
     };
     if (atual.cidade) atualizado.cidade = atual.cidade;
     if (grupos.length > 0) atualizado.grupos = grupos.join(", ");
-    const acesso: AcessoLogin | undefined =
-      podeCriarLogin && senhaAcesso.trim() ? { senha: senhaAcesso } : undefined;
+    // Nunca descarta a senha em silêncio: sem permissão, avisa e não salva.
+    if (senhaAcesso.trim() && !podeCriarLogin) {
+      toast.error("Você não tem permissão para definir a senha de acesso deste colaborador.");
+      return;
+    }
+    const acesso: AcessoLogin | undefined = senhaAcesso.trim() ? { senha: senhaAcesso } : undefined;
     onSalvar(
       atualizado,
       podeLiberar ? { pops: popIdsLiberados, politicas: politicaIdsLiberados } : null,
@@ -2041,20 +2061,22 @@ function GerirColaboradorDialog({
             </Campo>
           ) : null}
 
-          <Campo rotulo="Acesso de login (opcional)">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <CampoSenha
-                  valor={senhaAcesso}
-                  onChange={setSenhaAcesso}
-                  placeholder="Nova senha de acesso"
-                />
-                <p className="text-xs text-[#94A3B8]">
-                  Preencha para (re)criar o login deste colaborador.
-                </p>
+          {podeCriarLogin ? (
+            <Campo rotulo="Acesso de login (opcional)">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <CampoSenha
+                    valor={senhaAcesso}
+                    onChange={setSenhaAcesso}
+                    placeholder="Nova senha de acesso"
+                  />
+                  <p className="text-xs text-[#94A3B8]">
+                    Preencha para (re)criar o login deste colaborador.
+                  </p>
+                </div>
               </div>
-            </div>
-          </Campo>
+            </Campo>
+          ) : null}
 
           {podeCriarLogin && colaborador.email ? (
             <Campo rotulo="Primeiro acesso">
