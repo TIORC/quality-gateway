@@ -5,11 +5,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DocxProtegido } from "@/components/docx-protegido";
+import { PdfProtegido } from "@/components/pdf-protegido";
 import type { getSession } from "@/lib/auth";
 import {
-  criarPasta, enviarArquivosAcervo, excluirArquivoAcervo, excluirPasta, listarAcervo, urlArquivoAcervo,
+  conteudoArquivoAcervo, criarPasta, enviarArquivosAcervo, excluirArquivoAcervo, excluirPasta, listarAcervo, urlArquivoAcervo,
   type ArquivoAcervo, type EntradaArquivoAcervo, type PastaAcervo,
 } from "@/lib/atas-acervo";
+import { ehUsuarioDaQualidade } from "@/lib/permissoes";
 
 type Sessao = ReturnType<typeof getSession>;
 
@@ -22,6 +25,9 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
   const [fila, setFila] = useState<EntradaArquivoAcervo[] | null>(null);
   const [enviando, setEnviando] = useState(false);
   const seletor = useRef<HTMLInputElement>(null);
+  // Só o setor da Qualidade baixa; os demais abrem o arquivo dentro do sistema.
+  const podeBaixar = ehUsuarioDaQualidade(sessao);
+  const [visualizando, setVisualizando] = useState<{ item: ArquivoAcervo; url?: string; arquivo?: Blob } | null>(null);
 
   const recarregar = useCallback(async () => {
     try {
@@ -80,7 +86,18 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
 
   async function abrir(item: ArquivoAcervo) {
     try {
-      window.open(await urlArquivoAcervo(item.arquivo), "_blank", "noopener");
+      if (podeBaixar) {
+        window.open(await urlArquivoAcervo(item.arquivo), "_blank", "noopener");
+        return;
+      }
+      const extensao = item.arquivo.includes(".") ? (item.arquivo.split(".").pop() ?? "").toLowerCase() : "";
+      if (extensao === "pdf") {
+        setVisualizando({ item, url: await urlArquivoAcervo(item.arquivo) });
+      } else if (extensao === "docx") {
+        setVisualizando({ item, arquivo: await conteudoArquivoAcervo(item.arquivo) });
+      } else {
+        toast.error("Este formato só pode ser visualizado por PDF ou Word. Peça à Qualidade para baixar.");
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível abrir o arquivo.");
     }
@@ -179,6 +196,20 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
           </ul>
         )}
       </div>
+
+      <Dialog open={visualizando !== null} onOpenChange={(a) => (!a ? setVisualizando(null) : undefined)}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>{visualizando?.item.nome}</DialogTitle>
+            <DialogDescription>Somente leitura — download bloqueado.</DialogDescription>
+          </DialogHeader>
+          {visualizando?.url ? (
+            <PdfProtegido url={visualizando.url} titulo={visualizando.item.nome} altura="70vh" />
+          ) : visualizando?.arquivo ? (
+            <DocxProtegido arquivo={visualizando.arquivo} altura="70vh" />
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={novaPasta !== null} onOpenChange={(a) => (!a ? setNovaPasta(null) : undefined)}>
         <DialogContent className="max-w-sm">

@@ -126,3 +126,10 @@ export async function urlArquivoAcervo(caminho: string): Promise<string> {
   if (error || !data) throw traduzErro(error ?? new Error("Não foi possível abrir o arquivo."));
   return data.signedUrl;
 }
+
+/** Conteúdo do arquivo em memória, para visualizar no sistema (sem link de download). */
+export async function conteudoArquivoAcervo(caminho: string): Promise<Blob> {
+  const { data, error } = await exigirCloud().storage.from(BUCKET).download(caminho);
+  if (error || !data) throw traduzErro(error ?? new Error("Não foi possível abrir o arquivo."));
+  return data;
+}
