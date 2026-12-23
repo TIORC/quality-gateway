@@ -310,7 +310,6 @@ export function AtaLeituraDialog({
   ) : ata ? (
     <AtaPrevia
       nomeDocumento={ata.documento.nomeDocumento}
-      titulo={ata.titulo}
       dataReuniao={ata.dataReuniao}
       areas={conteudo?.areas ?? ata.documento.areas}
       horario={conteudo?.horario ?? ata.documento.horario}

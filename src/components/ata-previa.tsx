@@ -17,7 +17,6 @@ export type { ParticipanteDocumento, PautaDocumento, PlanoDocumento } from "@/li
 export interface AtaPreviaProps {
   /** Nome do documento no cabeçalho; vazio usa o padrão da ORCOMA. */
   nomeDocumento: string;
-  titulo: string;
   /** Data da reunião no formato `AAAA-MM-DD`. */
   dataReuniao: string;
   areas: string;
@@ -106,7 +105,6 @@ function Faixa({ colSpan, children }: { colSpan: number; children: ReactNode }) 
 
 export function AtaPrevia({
   nomeDocumento,
-  titulo,
   dataReuniao,
   areas,
   horario,
@@ -199,13 +197,6 @@ export function AtaPrevia({
               HORÁRIO: <span style={{ fontWeight: 400 }}>{horario.trim()}</span>
             </td>
           </tr>
-          {titulo.trim() ? (
-            <tr>
-              <td colSpan={3} style={{ ...celula, fontWeight: 700 }}>
-                TÍTULO: <span style={{ fontWeight: 400 }}>{titulo.trim()}</span>
-              </td>
-            </tr>
-          ) : null}
         </tbody>
       </Tabela>
 

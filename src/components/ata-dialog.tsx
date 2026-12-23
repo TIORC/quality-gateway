@@ -42,6 +42,11 @@ import type {
   TipoReuniao,
 } from "@/lib/atas";
 import { NOME_DOCUMENTO_PADRAO } from "@/lib/atas";
+
+/** Título salvo na ata (agenda e listagens): sai das Áreas, sem campo próprio no formulário. */
+function tituloDaAta(areas: string): string {
+  return areas.trim() || "Ata de reunião estratégica";
+}
 import { documentoVazio, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
 import { atualizarAta, criarAta, efetivarAta } from "@/lib/atas-crud";
 import { SigiloPainel } from "@/components/sigilo-painel";
@@ -152,7 +157,6 @@ export function AtaDialog({
   onSalvo,
 }: AtaDialogProps) {
   const [tipoReuniaoId, setTipoReuniaoId] = useState("");
-  const [titulo, setTitulo] = useState("");
   const [dataReuniao, setDataReuniao] = useState("");
   const [nomeDocumento, setNomeDocumento] = useState("");
   const [marcados, setMarcados] = useState<UsuarioRef[]>([]);
@@ -226,12 +230,10 @@ export function AtaDialog({
     setSigiloCarregado(false);
     if (ata) {
       setTipoReuniaoId(ata.tipoReuniaoId ?? "");
-      setTitulo(ata.titulo);
       setDataReuniao(ata.dataReuniao);
       setTexto(ata.texto);
     } else {
       setTipoReuniaoId("");
-      setTitulo("");
       // Nova ata: começa com a data de hoje, e o campo continua editável.
       setDataReuniao(dataDeHoje());
       setTexto("");
@@ -326,7 +328,6 @@ export function AtaDialog({
       return;
     }
     const lida = lerAtaDeTexto(textoColado);
-    if (lida.titulo) setTitulo(lida.titulo);
     if (lida.dataReuniao) setDataReuniao(lida.dataReuniao);
     if (lida.horario) setHorario(lida.horario);
     setPauta(lida.pauta.map((l) => ({ ...l, id: novoId() })));
@@ -335,7 +336,7 @@ export function AtaDialog({
     setAvisosImportacao(lida.avisos);
     setImportou(true);
     const vazio = lida.pauta.length + lida.plano.length + lida.participantes.length === 0;
-    if (vazio && !lida.titulo) {
+    if (vazio) {
       toast.error("Não encontrei nenhum bloco no texto (ATA, DATA, #ITENS, #PLANOS, #PRESENTES).");
     } else if (lida.avisos.length > 0) {
       toast.warning(`Ata montada com ${lida.avisos.length} linha(s) a conferir.`);
@@ -351,8 +352,8 @@ export function AtaDialog({
   /** Valida e abre a confirmação; a efetivação só roda ao confirmar. */
   function pedirEfetivacao() {
     if (salvando || !ata) return;
-    if (!titulo.trim() || !dataReuniao.trim()) {
-      toast.error("Informe o título e a data da reunião antes de efetivar.");
+    if (!dataReuniao.trim()) {
+      toast.error("Informe a data da reunião antes de efetivar.");
       return;
     }
     const itens = plano.filter((linha) => linha.oQue.trim() !== "").length;
@@ -378,7 +379,7 @@ export function AtaDialog({
         {
           origem,
           tipoReuniaoId: origem === "sistema" ? tipoReuniaoId || null : null,
-          titulo: titulo.trim(),
+          titulo: tituloDaAta(areas),
           dataReuniao: dataReuniao.trim(),
           texto: gravar.texto,
           documento: gravar.documento,
@@ -409,10 +410,6 @@ export function AtaDialog({
       toast.error("Desbloqueie o sigilo com a senha para salvar uma ata sigilosa.");
       return;
     }
-    if (!titulo.trim()) {
-      toast.error("Informe o título da ata.");
-      return;
-    }
     if (!dataReuniao.trim()) {
       toast.error("Informe a data da reunião.");
       return;
@@ -423,7 +420,7 @@ export function AtaDialog({
       const entrada = {
         origem,
         tipoReuniaoId: origem === "sistema" ? tipoReuniaoId || null : null,
-        titulo: titulo.trim(),
+        titulo: tituloDaAta(areas),
         dataReuniao: dataReuniao.trim(),
         texto: gravar.texto,
         documento: gravar.documento,
@@ -551,11 +548,11 @@ export function AtaDialog({
               </h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <Campo rotulo="Título">
+                  <Campo rotulo="Áreas">
                     <Input
-                      value={titulo}
-                      onChange={(evento) => setTitulo(evento.target.value)}
-                      placeholder="Ex.: Reunião de análise crítica"
+                      value={areas}
+                      onChange={(evento) => setAreas(evento.target.value)}
+                      placeholder="Ex.: Comercial, Financeiro"
                     />
                   </Campo>
                 </div>
@@ -631,15 +628,6 @@ export function AtaDialog({
                         ))}
                       </div>
                     ) : null}
-                  </Campo>
-                </div>
-                <div className="sm:col-span-2">
-                  <Campo rotulo="Áreas">
-                    <Input
-                      value={areas}
-                      onChange={(evento) => setAreas(evento.target.value)}
-                      placeholder="Ex.: Comercial, Financeiro"
-                    />
                   </Campo>
                 </div>
                 {mostrarTipo ? (
@@ -919,7 +907,6 @@ export function AtaDialog({
             </p>
             <AtaPrevia
               nomeDocumento={nomeDocumento}
-              titulo={titulo}
               dataReuniao={dataReuniao}
               areas={areas}
               horario={horario}
