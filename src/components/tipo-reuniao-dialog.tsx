@@ -76,7 +76,6 @@ export function TipoReuniaoDialog({
   const [periodicidade, setPeriodicidade] = useState<PeriodicidadeReuniao>("avulsa");
   const [diaPrevisto, setDiaPrevisto] = useState("");
   const [participantes, setParticipantes] = useState<Colaborador[]>([]);
-  const [signatarios, setSignatarios] = useState<Colaborador[]>([]);
   const [salvando, setSalvando] = useState(false);
 
   function limpar() {
@@ -84,7 +83,6 @@ export function TipoReuniaoDialog({
     setPeriodicidade("avulsa");
     setDiaPrevisto("");
     setParticipantes([]);
-    setSignatarios([]);
     setSalvando(false);
   }
 
@@ -99,9 +97,7 @@ export function TipoReuniaoDialog({
       setDiaPrevisto(tipo.diaPrevisto !== null ? String(tipo.diaPrevisto) : "");
       const mencionaveis = tipoParaMencao(tipo);
       const participantesIds = new Set(tipo.participantes.map((p) => p.id));
-      const signatariosIds = new Set(tipo.signatarios.map((p) => p.id));
       setParticipantes(mencionaveis.filter((c) => participantesIds.has(c.id)));
-      setSignatarios(mencionaveis.filter((c) => signatariosIds.has(c.id)));
     } else {
       limpar();
     }
@@ -141,7 +137,8 @@ export function TipoReuniaoDialog({
       periodicidade,
       diaPrevisto: diaPrevisto.trim() ? Number(diaPrevisto) : null,
       participantes: participantes.map((c) => ({ id: c.id, nome: c.nome })),
-      signatarios: signatarios.map((c) => ({ id: c.id, nome: c.nome })),
+      // Participantes e signatários são a mesma lista: quem participa também assina.
+      signatarios: participantes.map((c) => ({ id: c.id, nome: c.nome })),
     };
     try {
       const salvo = tipo
@@ -219,17 +216,9 @@ export function TipoReuniaoDialog({
               onChange={setParticipantes}
               exibirAvatar
             />
-            <p className="text-xs italic text-[#94A3B8]">Participantes fixos desta reunião.</p>
-          </Campo>
-
-          <Campo rotulo="Signatários">
-            <CampoMencao
-              colaboradores={colaboradores}
-              selecionados={signatarios}
-              onChange={setSignatarios}
-              exibirAvatar
-            />
-            <p className="text-xs italic text-[#94A3B8]">Quem assina as atas deste tipo.</p>
+            <p className="text-xs italic text-[#94A3B8]">
+              Líderes e colaboradores responsáveis desta reunião. Também assinam as atas deste tipo.
+            </p>
           </Campo>
         </div>
 

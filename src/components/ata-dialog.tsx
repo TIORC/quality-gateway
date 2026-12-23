@@ -827,9 +827,10 @@ export function AtaDialog({
                   </Mini>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <Mini rotulo="Quem">
-                      <Input
-                        value={linha.quem}
-                        onChange={(e) => atualizarPlano(linha.id, "quem", e.target.value)}
+                      <NomeComMencao
+                        valor={linha.quem}
+                        pessoas={pessoas}
+                        onChange={(nome) => atualizarPlano(linha.id, "quem", nome)}
                       />
                     </Mini>
                     <Mini rotulo="Quando">
