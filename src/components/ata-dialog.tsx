@@ -168,9 +168,6 @@ export function AtaDialog({
   const [participantes, setParticipantes] = useState<LinhaParticipante[]>([]);
   const [texto, setTexto] = useState("");
   const [elaboradoPor, setElaboradoPor] = useState("");
-  const [aprovadoPor, setAprovadoPor] = useState("");
-  const [revisao, setRevisao] = useState("1");
-  const [dataRevisao, setDataRevisao] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [confirmarEfetivacao, setConfirmarEfetivacao] = useState(false);
   const [textoColado, setTextoColado] = useState("");
@@ -223,9 +220,6 @@ export function AtaDialog({
     );
     setParticipantes(doc.participantes.map((l) => ({ ...l, id: novoId() })));
     setElaboradoPor(doc.elaboradoPor);
-    setAprovadoPor(doc.aprovadoPor);
-    setRevisao(doc.revisao || "1");
-    setDataRevisao(doc.dataRevisao || dataDeHoje());
     setSigilosa(ata?.documento.sigilosa === true);
     setSigiloCarregado(false);
     if (ata) {
@@ -253,7 +247,6 @@ export function AtaDialog({
         setPlano(c.plano.length > 0 ? c.plano.map((l) => ({ ...l, id: novoId() })) : planoInicial());
         setParticipantes(c.participantes.map((l) => ({ ...l, id: novoId() })));
         setElaboradoPor(c.elaboradoPor);
-        setAprovadoPor(c.aprovadoPor);
         setTexto(c.texto);
         setSigiloCarregado(true);
       })
@@ -315,9 +308,10 @@ export function AtaDialog({
           situacao: (situacao ?? "").trim(),
         })),
       elaboradoPor: elaboradoPor.trim(),
-      aprovadoPor: aprovadoPor.trim(),
-      revisao: revisao.trim() || "1",
-      dataRevisao: dataRevisao.trim(),
+      // Campos removidos do formulário: gravados vazios no documento.
+      aprovadoPor: "",
+      revisao: "1",
+      dataRevisao: "",
     };
   }
 
@@ -854,41 +848,18 @@ export function AtaDialog({
               ))}
             </section>
 
-            {/* Responsáveis e revisão */}
+            {/* Responsável pela ata */}
             <section className="space-y-4">
               <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#1E3A8A]">
-                Responsáveis e revisão
+                Responsável
               </h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Campo rotulo="Elaborado por">
-                  <Input
-                    value={elaboradoPor}
-                    onChange={(e) => setElaboradoPor(e.target.value)}
-                    placeholder="Nome de quem elaborou"
-                  />
-                </Campo>
-                <Campo rotulo="Aprovado por">
-                  <Input
-                    value={aprovadoPor}
-                    onChange={(e) => setAprovadoPor(e.target.value)}
-                    placeholder="Nome de quem aprovou"
-                  />
-                </Campo>
-                <Campo rotulo="Revisão">
-                  <Input
-                    value={revisao}
-                    onChange={(e) => setRevisao(e.target.value)}
-                    placeholder="1"
-                  />
-                </Campo>
-                <Campo rotulo="Data da revisão">
-                  <Input
-                    type="date"
-                    value={dataRevisao}
-                    onChange={(e) => setDataRevisao(e.target.value)}
-                  />
-                </Campo>
-              </div>
+              <Campo rotulo="Elaborado por">
+                <Input
+                  value={elaboradoPor}
+                  onChange={(e) => setElaboradoPor(e.target.value)}
+                  placeholder="Nome de quem elaborou"
+                />
+              </Campo>
             </section>
 
             <Campo rotulo="Observações (texto livre)">
