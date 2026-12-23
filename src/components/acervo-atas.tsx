@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { ChevronRight, FileText, Folder, FolderPlus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -9,12 +9,16 @@ import { DocxProtegido } from "@/components/docx-protegido";
 import { PdfProtegido } from "@/components/pdf-protegido";
 import type { getSession } from "@/lib/auth";
 import {
-  conteudoArquivoAcervo, criarPasta, enviarArquivosAcervo, excluirArquivoAcervo, excluirPasta, listarAcervo, urlArquivoAcervo,
+  conteudoArquivoAcervo, criarPasta, enviarArquivosAcervo, excluirArquivoAcervo, excluirPasta, listarAcervo, moverArquivoAcervo, urlArquivoAcervo,
   type ArquivoAcervo, type EntradaArquivoAcervo, type PastaAcervo,
 } from "@/lib/atas-acervo";
 import { normalizarSetor } from "@/lib/niveis-acesso";
 
 type Sessao = ReturnType<typeof getSession>;
+
+/** Tipo próprio do arrastar: separa arquivo do acervo de arquivo vindo do Windows. */
+const MIME_ARQUIVO_ACERVO = "application/x-acervo-arquivo";
+const RAIZ = "raiz";
 
 export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: boolean }) {
   const [pastas, setPastas] = useState<PastaAcervo[]>([]);
@@ -27,6 +31,9 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
   const seletor = useRef<HTMLInputElement>(null);
   // Só quem está no setor da Qualidade baixa (papel de admin/gestor não basta); os demais visualizam no sistema.
   const podeBaixar = normalizarSetor(sessao?.setor) === "qualidade";
+  // Arrastar e soltar: arquivo sendo arrastado e destino sob o cursor ("raiz" = Acervo).
+  const [arrastando, setArrastando] = useState<string | null>(null);
+  const [sobre, setSobre] = useState<string | null>(null);
   const [visualizando, setVisualizando] = useState<{ item: ArquivoAcervo; url?: string; arquivo?: Blob } | null>(null);
 
   const recarregar = useCallback(async () => {
@@ -103,6 +110,43 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
     }
   }
 
+  async function moverPara(idArquivo: string, destino: string | null) {
+    const item = arquivos.find((a) => a.id === idArquivo);
+    if (!item || item.pastaId === destino) return;
+    try {
+      await moverArquivoAcervo(item, destino);
+      toast.success("Arquivo movido.");
+      await recarregar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível mover o arquivo.");
+    }
+  }
+
+  /** Torna um destino (pasta ou raiz) capaz de receber arquivos arrastados do acervo. */
+  function destinoProps(destino: string | null) {
+    if (!podeGerir) return {};
+    const chave = destino ?? RAIZ;
+    return {
+      onDragOver: (e: DragEvent<HTMLElement>) => {
+        if (!e.dataTransfer.types.includes(MIME_ARQUIVO_ACERVO)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setSobre(chave);
+      },
+      onDragLeave: (e: DragEvent<HTMLElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre(null);
+      },
+      onDrop: (e: DragEvent<HTMLElement>) => {
+        const id = e.dataTransfer.getData(MIME_ARQUIVO_ACERVO);
+        if (!id) return;
+        e.preventDefault();
+        setSobre(null);
+        setArrastando(null);
+        void moverPara(id, destino);
+      },
+    };
+  }
+
   async function remover(acao: () => Promise<void>, sucesso: string) {
     try {
       await acao();
@@ -131,13 +175,13 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
         <nav className="flex flex-wrap items-center gap-1 text-sm text-foreground">
-          <button type="button" className="font-medium hover:underline" onClick={() => setPastaAtual(null)}>
+          <button type="button" className={`rounded px-1 font-medium hover:underline ${sobre === RAIZ ? "bg-primary/15 ring-1 ring-primary" : ""}`} onClick={() => setPastaAtual(null)} {...destinoProps(null)}>
             Acervo
           </button>
           {trilha.map((p) => (
             <span key={p.id} className="flex items-center gap-1">
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-              <button type="button" className="hover:underline" onClick={() => setPastaAtual(p.id)}>
+              <button type="button" className={`rounded px-1 hover:underline ${sobre === p.id ? "bg-primary/15 ring-1 ring-primary" : ""}`} onClick={() => setPastaAtual(p.id)} {...destinoProps(p.id)}>
                 {p.nome}
               </button>
             </span>
@@ -166,7 +210,7 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
         ) : (
           <ul className="divide-y divide-border">
             {subpastas.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <li key={p.id} className={`flex items-center justify-between gap-3 px-5 py-3 ${sobre === p.id ? "bg-primary/10" : ""}`} {...destinoProps(p.id)}>
                 <button type="button" className="flex items-center gap-2 text-sm font-medium text-foreground hover:underline" onClick={() => setPastaAtual(p.id)}>
                   <Folder className="h-4 w-4 text-primary" /> {p.nome}
                 </button>
@@ -178,7 +222,20 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
               </li>
             ))}
             {itens.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <li
+                key={a.id}
+                draggable={podeGerir}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MIME_ARQUIVO_ACERVO, a.id);
+                  e.dataTransfer.effectAllowed = "move";
+                  setArrastando(a.id);
+                }}
+                onDragEnd={() => {
+                  setArrastando(null);
+                  setSobre(null);
+                }}
+                className={`flex items-center justify-between gap-3 px-5 py-3 ${podeGerir ? "cursor-grab" : ""} ${arrastando === a.id ? "opacity-50" : ""}`}
+              >
                 <button type="button" className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground hover:underline" onClick={() => void abrir(a)}>
                   <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="truncate font-medium">{a.nome}</span>

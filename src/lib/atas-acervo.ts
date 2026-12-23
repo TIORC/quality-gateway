@@ -115,6 +115,12 @@ export async function enviarArquivosAcervo(
   return falhas;
 }
 
+/** Muda o arquivo de pasta (`null` = raiz do acervo). */
+export async function moverArquivoAcervo(item: ArquivoAcervo, pastaId: string | null): Promise<void> {
+  const { error } = await clienteLivre().from("acervo_atas").update({ pasta_id: pastaId }).eq("id", item.id);
+  if (error) throw traduzErro(error);
+}
+
 export async function excluirArquivoAcervo(item: ArquivoAcervo): Promise<void> {
   const { error } = await clienteLivre().from("acervo_atas").delete().eq("id", item.id);
   if (error) throw traduzErro(error);
