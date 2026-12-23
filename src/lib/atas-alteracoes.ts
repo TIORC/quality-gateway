@@ -3,7 +3,13 @@
  * Os pontos alterados são guardados e destacados para os convocados. Pauta marcada
  * como Gestão de Pessoas não mostra o conteúdo: só o item e o aviso.
  */
-import type { DocumentoAta, ParticipanteDocumento, PautaDocumento, PlanoDocumento } from "@/lib/atas";
+import {
+  ehGestaoPessoas,
+  type DocumentoAta,
+  type ParticipanteDocumento,
+  type PautaDocumento,
+  type PlanoDocumento,
+} from "@/lib/atas";
 
 export const SECAO_DADOS = "Dados";
 export const SECAO_PAUTA = "Pauta";
@@ -110,7 +116,7 @@ export function compararVersoes(antes: VersaoAta, depois: VersaoAta): ItemAltera
       antes.documento.pauta,
       depois.documento.pauta,
       resumoPauta,
-      (x) => x?.gestaoPessoas === true,
+      (x) => ehGestaoPessoas(x),
       (x, n) => (x?.numero?.trim() ? `Item ${x.numero.trim()}` : `Item ${n}`),
     ),
     ...compararLista<PlanoDocumento>(

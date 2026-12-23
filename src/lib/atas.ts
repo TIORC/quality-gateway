@@ -150,6 +150,24 @@ export interface DocumentoAta {
   cifrado?: string;
 }
 
+/**
+ * Assunto de Gestão de Pessoas: vale quando o item está marcado ou quando a área é
+ * "Gestão de Pessoas" (sem acento, sem distinção de maiúsculas).
+ */
+export function ehGestaoPessoas(
+  item: { area?: string; gestaoPessoas?: boolean } | undefined,
+): boolean {
+  if (!item) return false;
+  if (item.gestaoPessoas === true) return true;
+  const area = (item.area ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  return area === "gestao de pessoas";
+}
+
 /** Nome do documento no cabeçalho quando a ata não define outro. */
 export const NOME_DOCUMENTO_PADRAO = "ATA DE REUNIÃO ESTRATÉGICA";
 

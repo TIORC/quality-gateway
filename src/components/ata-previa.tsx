@@ -6,6 +6,7 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
+  ehGestaoPessoas,
   NOME_DOCUMENTO_PADRAO,
   type ParticipanteDocumento,
   type PautaDocumento,
@@ -220,7 +221,7 @@ export function AtaPrevia({
             <td style={cabecalho}>DESCRIÇÃO</td>
           </tr>
           {pautaLinhas.map((linha, i) => {
-            const restrito = linha.gestaoPessoas === true && !verGestaoPessoas;
+            const restrito = ehGestaoPessoas(linha) && !verGestaoPessoas;
             return (
               <tr
                 key={i}
@@ -231,9 +232,12 @@ export function AtaPrevia({
               >
                 <td style={{ ...numero, height: 28 }}>{linha.numero?.trim() || i + 1}</td>
                 {restrito ? (
-                  <td colSpan={3} style={{ ...celula, fontWeight: 700 }}>
-                    Gestão de Pessoas
-                  </td>
+                  // Quem não pode ver: só o nome do assunto; o resto da linha fica em branco.
+                  <>
+                    <td style={{ ...celula, fontWeight: 700 }}>Gestão de Pessoas</td>
+                    <td style={celula} />
+                    <td style={celula} />
+                  </>
                 ) : (
                   <>
                     <td style={celula}>{linha.area}</td>
