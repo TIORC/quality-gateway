@@ -1,5 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { ChevronDown, LogOut, User } from "lucide-react";
+import { format } from "date-fns";
+import { toast } from "sonner";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import {
   PieChart,
@@ -25,6 +27,9 @@ import {
 import { PanelShell, usePanelSession } from "@/components/panel-shell";
 import { SinoNotificacoes } from "@/components/sino-notificacoes";
 import { PrazoBadge, StatusBadge } from "@/components/plano-badges";
+import { AgendaAtas, type AcaoAgenda } from "@/components/agenda-atas";
+import { AtaDialog } from "@/components/ata-dialog";
+import { AtaLeituraDialog } from "@/components/ata-leitura-dialog";
 
 import { logout, getSession } from "@/lib/auth";
 import { carregarEmpresaPrincipal, type Empresa } from "@/lib/organizacao";
@@ -36,6 +41,19 @@ import {
   type DocumentoVencimento,
 } from "@/lib/politicas";
 import { listarPlanos } from "@/lib/planos-base";
+import { listarAuditorias } from "@/lib/auditorias-base";
+import type { Auditoria } from "@/lib/auditorias";
+import { listarAgendaEventos, type AgendaEvento } from "@/lib/agenda-eventos";
+import { montarExtrasPainel } from "@/lib/agenda-painel";
+import {
+  listarAtas,
+  listarTiposReuniao,
+  listarUsuariosDasAtas,
+  usuarioIdPorEmail,
+  type UsuarioAtaRow,
+} from "@/lib/atas-base";
+import type { Ata, TipoReuniao } from "@/lib/atas";
+import { ehAdministrador, podeGerenciarConteudo } from "@/lib/permissoes";
 import { diasParaPrazo, formatarPrazo, planoAtrasado, type PlanoAcao } from "@/lib/planos";
 import { ehResponsavel } from "@/lib/planos-inter";
 import {
@@ -634,6 +652,74 @@ function Painel() {
     return [...docs, ...acoes].sort((a, b) => a.diasRestantes - b.diasRestantes);
   }, [documentosVencendo, planos]);
 
+  // Agenda da página inicial: reuniões, eventos, prazos de ações e auditorias da pessoa.
+  const emailSessao = session?.email ?? null;
+  const [tiposAgenda, setTiposAgenda] = useState<TipoReuniao[]>([]);
+  const [atasAgenda, setAtasAgenda] = useState<Ata[]>([]);
+  const [agendados, setAgendados] = useState<AgendaEvento[]>([]);
+  const [pessoasAgenda, setPessoasAgenda] = useState<UsuarioAtaRow[]>([]);
+  const [auditorias, setAuditorias] = useState<Auditoria[]>([]);
+  const [usuarioIdAgenda, setUsuarioIdAgenda] = useState<string | null>(null);
+  const [carregandoAgenda, setCarregandoAgenda] = useState(true);
+  const [ataInicial, setAtaInicial] = useState<{ tipoReuniaoId: string; dataReuniao: string } | null>(
+    null,
+  );
+  const [ataNovaAberta, setAtaNovaAberta] = useState(false);
+  const [ataVisualizada, setAtaVisualizada] = useState<Ata | null>(null);
+  const podeGerenciarAgenda = podeGerenciarConteudo(session) || ehAdministrador(session);
+
+  async function carregarAgenda() {
+    try {
+      const [tipos, atas, eventos] = await Promise.all([
+        listarTiposReuniao(),
+        listarAtas(),
+        listarAgendaEventos(session),
+      ]);
+      setTiposAgenda(tipos);
+      setAtasAgenda(atas);
+      setAgendados(eventos);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar a agenda.");
+    }
+  }
+
+  useEffect(() => {
+    setCarregandoAgenda(true);
+    Promise.all([
+      carregarAgenda(),
+      listarUsuariosDasAtas().then(setPessoasAgenda),
+      listarAuditorias().then(setAuditorias),
+      usuarioIdPorEmail(emailSessao).then(setUsuarioIdAgenda),
+    ])
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível carregar a agenda."))
+      .finally(() => setCarregandoAgenda(false));
+  }, [emailSessao]);
+
+  const extrasPainel = useMemo(
+    () => montarExtrasPainel(planos, auditorias, session, usuarioIdAgenda),
+    [planos, auditorias, emailSessao, usuarioIdAgenda],
+  );
+
+  const tipoDaAtaVisualizada = ataVisualizada?.tipoReuniaoId
+    ? (tiposAgenda.find((tipo) => tipo.id === ataVisualizada.tipoReuniaoId) ?? null)
+    : null;
+
+  function executarAcaoAgenda(acao: AcaoAgenda) {
+    if (acao.tipo === "fazer-ata") {
+      setAtaInicial({
+        tipoReuniaoId: acao.tipoReuniao.id,
+        dataReuniao: format(acao.data, "yyyy-MM-dd"),
+      });
+      setAtaNovaAberta(true);
+      return;
+    }
+    if (acao.tipo === "plano") {
+      void router.navigate({ to: "/planos-de-acao", search: { abrir: acao.planoId } });
+      return;
+    }
+    void router.navigate({ to: "/auditorias" });
+  }
+
   function handleLogout() {
     logout();
     router.navigate({ to: "/", replace: true });
@@ -657,6 +743,25 @@ function Painel() {
             {abertas} em aberto, em {setoresUnicos} {setoresUnicos === 1 ? "setor" : "setores"}.
           </p>
         </div>
+
+        {/* Agenda: página inicial, com as reuniões, prazos e auditorias de cada pessoa */}
+        <section className="mb-6">
+          <AgendaAtas
+            tipos={tiposAgenda}
+            atas={atasAgenda}
+            agendados={agendados}
+            pessoas={pessoasAgenda}
+            sessao={session}
+            usuarioId={usuarioIdAgenda}
+            podeGerenciar={podeGerenciarAgenda}
+            carregando={carregandoAgenda}
+            onVerAta={(ata) => setAtaVisualizada(ata)}
+            onAlterado={() => void carregarAgenda()}
+            extras={extrasPainel}
+            podeFazerAta={podeGerenciarAgenda}
+            onAcao={executarAcaoAgenda}
+          />
+        </section>
 
         {/* Cards de resumo */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -878,6 +983,28 @@ function Painel() {
           </ChartCard>
         </section>
       </main>
+      <AtaDialog
+        aberto={ataNovaAberta}
+        ata={null}
+        tipos={tiposAgenda}
+        podeCriarSimples={podeGerenciarAgenda}
+        inicial={ataInicial}
+        onFechar={() => setAtaNovaAberta(false)}
+        onSalvo={() => {
+          setAtaNovaAberta(false);
+          void carregarAgenda();
+        }}
+      />
+
+      <AtaLeituraDialog
+        aberto={ataVisualizada !== null}
+        ata={ataVisualizada}
+        tipo={tipoDaAtaVisualizada}
+        usuarioId={usuarioIdAgenda}
+        sessao={session}
+        onAlterada={() => void carregarAgenda()}
+        onFechar={() => setAtaVisualizada(null)}
+      />
     </PanelShell>
   );
 }

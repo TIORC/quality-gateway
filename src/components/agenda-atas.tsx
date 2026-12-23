@@ -59,11 +59,13 @@ import {
 } from "@/lib/agenda-eventos";
 import type { UsuarioAtaRow } from "@/lib/atas-base";
 import {
+  compararEventos,
   envolvidoNoTipo,
   montarAgenda,
   type EventoAgenda,
   type SituacaoEvento,
 } from "@/lib/atas-calendario";
+import { montarEventosExtras, type ExtraAgenda } from "@/lib/agenda-painel";
 import { traduzErro } from "@/lib/organizacao";
 
 type ModoAgenda = "mes" | "semana" | "dia";
@@ -82,17 +84,34 @@ const OPCAO_SEMANA = { weekStartsOn: 0 } as const;
 const ROTULO_SITUACAO: Record<SituacaoEvento, string> = {
   prevista: "Prevista",
   atrasada: "Atrasada",
-  realizada: "Realizada",
+  realizada: "Concluída",
   agendada: "Agendada",
+  pendente: "Pendente de assinatura",
+  prazo: "Prazo",
+  auditoria: "Auditoria",
 };
 
-/** Cores por situação: previstas azul, atrasadas vermelho, realizadas verde, agendadas rosa. */
+/**
+ * Cores por situação: previstas azul, atrasadas vermelho, concluídas verde, agendadas rosa,
+ * pendentes de assinatura âmbar, prazos roxo e auditorias ciano.
+ */
 const ESTILO_SITUACAO: Record<SituacaoEvento, { fundo: string; texto: string; ponto: string }> = {
   prevista: { fundo: "bg-[#2563EB]", texto: "text-white", ponto: "bg-[#2563EB]" },
   atrasada: { fundo: "bg-[#DC2626]", texto: "text-white", ponto: "bg-[#DC2626]" },
   realizada: { fundo: "bg-[#059669]", texto: "text-white", ponto: "bg-[#059669]" },
   agendada: { fundo: "bg-[#DB2777]", texto: "text-white", ponto: "bg-[#DB2777]" },
+  pendente: { fundo: "bg-[#D97706]", texto: "text-white", ponto: "bg-[#D97706]" },
+  prazo: { fundo: "bg-[#7C3AED]", texto: "text-white", ponto: "bg-[#7C3AED]" },
+  auditoria: { fundo: "bg-[#0891B2]", texto: "text-white", ponto: "bg-[#0891B2]" },
 };
+
+/** Ação pedida a partir de um item da agenda; quem chama decide o que fazer. */
+export type AcaoAgenda =
+  | { tipo: "fazer-ata"; tipoReuniao: TipoReuniao; data: Date }
+  | { tipo: "plano"; planoId: string }
+  | { tipo: "auditoria"; relatorio: boolean };
+
+const SEM_EXTRAS: ExtraAgenda[] = [];
 
 function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -140,6 +159,7 @@ function rotuloHorario(inicio: string | null, fim: string | null): string {
 /** Hora exibida ao lado do compromisso: horário do evento, ou "Reunião" para tipos sem hora. */
 function rotuloHoraCompromisso(evento: EventoAgenda): string {
   if (evento.horario) return evento.horario;
+  if (evento.extra) return evento.extra.tipo === "prazo" ? "Prazo" : "Auditoria";
   return evento.tipo ? "Reunião" : "Dia inteiro";
 }
 
@@ -155,6 +175,11 @@ export interface AgendaAtasProps {
   onVerAta: (ata: Ata) => void;
   /** Chamado após criar ou excluir um evento, para recarregar a agenda. */
   onAlterado: () => void;
+  /** Prazos de ações e auditorias da pessoa, que entram junto da agenda. */
+  extras?: ExtraAgenda[];
+  /** Quem pode fazer a ata de uma reunião (Qualidade). */
+  podeFazerAta?: boolean;
+  onAcao?: (acao: AcaoAgenda) => void;
 }
 
 export function AgendaAtas({
@@ -168,6 +193,9 @@ export function AgendaAtas({
   carregando,
   onVerAta,
   onAlterado,
+  extras = SEM_EXTRAS,
+  podeFazerAta = false,
+  onAcao,
 }: AgendaAtasProps) {
   const [modo, setModo] = useState<ModoAgenda>("mes");
   /** Dia em foco: é o dia selecionado no mês, o da semana ou o do modo dia. */
@@ -183,8 +211,12 @@ export function AgendaAtas({
   const { inicio, fim } = useMemo(() => intervaloDo(modo, cursor), [modo, cursor]);
 
   const eventos = useMemo(
-    () => montarAgenda(tipos, atas, agendados, inicio, fim, usuarioId, hoje),
-    [tipos, atas, agendados, inicio, fim, usuarioId, hoje],
+    () =>
+      [
+        ...montarAgenda(tipos, atas, agendados, inicio, fim, usuarioId, hoje),
+        ...montarEventosExtras(extras, inicio, fim, hoje),
+      ].sort(compararEventos),
+    [tipos, atas, agendados, extras, inicio, fim, usuarioId, hoje],
   );
 
   const eventosPorDia = useMemo(() => {
@@ -450,6 +482,11 @@ export function AgendaAtas({
         onVerAta={(ata) => {
           setEventoAberto(null);
           onVerAta(ata);
+        }}
+        podeFazerAta={podeFazerAta}
+        onAcao={(acao) => {
+          setEventoAberto(null);
+          onAcao?.(acao);
         }}
         onExcluir={(agendado) => setEventoParaExcluir(agendado)}
         onMarcarRealizada={(agendado, marcar) => void alterarRealizada(agendado, marcar)}
@@ -830,6 +867,8 @@ function DetalheEvento({
   nomesPorId,
   onFechar,
   onVerAta,
+  podeFazerAta,
+  onAcao,
   onExcluir,
   onMarcarRealizada,
   onEditar,
@@ -842,6 +881,8 @@ function DetalheEvento({
   nomesPorId: Map<string, string>;
   onFechar: () => void;
   onVerAta: (ata: Ata) => void;
+  podeFazerAta: boolean;
+  onAcao: (acao: AcaoAgenda) => void;
   onExcluir: (agendado: AgendaEvento) => void;
   onMarcarRealizada: (agendado: AgendaEvento, marcar: boolean) => void;
   onEditar: (agendado: AgendaEvento) => void;
@@ -850,6 +891,11 @@ function DetalheEvento({
 }) {
   const estilo = evento ? ESTILO_SITUACAO[evento.situacao] : null;
   const agendado = evento?.agendado ?? null;
+  const extra = evento?.extra ?? null;
+  const tipoDaReuniao = evento?.tipo ?? null;
+  const dataDoEvento = evento?.data ?? null;
+  // Ata só se faz depois da reunião, não antes.
+  const jaOcorreu = dataDoEvento !== null && dataDoEvento.getTime() <= startOfDay(new Date()).getTime();
   const podeExcluir = Boolean(
     agendado && (podeGerenciar || (usuarioId !== null && agendado.criadoPor === usuarioId)),
   );
@@ -1063,6 +1109,34 @@ function DetalheEvento({
                     </div>
                   ) : null}
                 </>
+              ) : extra ? (
+                <div className="space-y-3 border-t border-[#EEF2F7] pt-3">
+                  <p className="text-[#334155]">{extra.detalhe}</p>
+                  {extra.tipo === "prazo" && extra.planoId ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-[12px]"
+                      onClick={() => onAcao({ tipo: "plano", planoId: extra.planoId ?? "" })}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Abrir plano de ação
+                    </Button>
+                  ) : null}
+                  {extra.tipo === "auditoria" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-[12px]"
+                      onClick={() => onAcao({ tipo: "auditoria", relatorio: extra.auditor === true })}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      {extra.auditor ? "Fazer relatório de auditoria" : "Ver auditoria"}
+                    </Button>
+                  ) : null}
+                </div>
               ) : (
                 <>
                   <div className="grid gap-3 border-t border-[#EEF2F7] pt-3 sm:grid-cols-2">
@@ -1109,7 +1183,22 @@ function DetalheEvento({
                       </Button>
                     </div>
                   ) : (
-                    <p className="text-[#64748B]">Ainda não há ata registrada para esta reunião.</p>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-[#64748B]">Ainda não há ata registrada para esta reunião.</p>
+                      {podeFazerAta && tipoDaReuniao && dataDoEvento && jaOcorreu ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 shrink-0 text-[12px]"
+                          onClick={() =>
+                            onAcao({ tipo: "fazer-ata", tipoReuniao: tipoDaReuniao, data: dataDoEvento })
+                          }
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          Fazer ata da reunião
+                        </Button>
+                      ) : null}
+                    </div>
                   )}
                 </>
               )}

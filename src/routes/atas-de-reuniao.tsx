@@ -15,7 +15,6 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PanelShell } from "@/components/panel-shell";
-import { AgendaAtas } from "@/components/agenda-atas";
 import { AtaDialog } from "@/components/ata-dialog";
 import { AtaLeituraDialog } from "@/components/ata-leitura-dialog";
 import { AcervoAtas } from "@/components/acervo-atas";
@@ -46,11 +45,8 @@ import {
 import {
   listarAtas,
   listarTiposReuniao,
-  listarUsuariosDasAtas,
   usuarioIdPorEmail,
-  type UsuarioAtaRow,
 } from "@/lib/atas-base";
-import { listarAgendaEventos, type AgendaEvento } from "@/lib/agenda-eventos";
 import {
   montarReunioesPrevistas,
   quantidadeProximasDias,
@@ -84,8 +80,6 @@ function AtasDeReuniao() {
   const [dialogAtaAberto, setDialogAtaAberto] = useState(false);
   const [ataEmEdicao, setAtaEmEdicao] = useState<Ata | null>(null);
   const [ataAgendaVisualizada, setAtaAgendaVisualizada] = useState<Ata | null>(null);
-  const [agendados, setAgendados] = useState<AgendaEvento[]>([]);
-  const [pessoas, setPessoas] = useState<UsuarioAtaRow[]>([]);
   const [usuarioId, setUsuarioId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,30 +94,13 @@ function AtasDeReuniao() {
   async function recarregar() {
     setCarregando(true);
     try {
-      const [tiposCarregados, atasCarregadas, eventosCarregados, pessoasCarregadas] =
-        await Promise.all([
-          listarTiposReuniao(),
-          listarAtas(),
-          listarAgendaEventos(sessao),
-          listarUsuariosDasAtas(),
-        ]);
+      const [tiposCarregados, atasCarregadas] = await Promise.all([listarTiposReuniao(), listarAtas()]);
       setTipos(tiposCarregados);
       setAtas(atasCarregadas);
-      setAgendados(eventosCarregados);
-      setPessoas(pessoasCarregadas);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível carregar as atas de reunião.");
     } finally {
       setCarregando(false);
-    }
-  }
-
-  /** Recarrega só os eventos da agenda (após criar ou excluir), sem repaginar tudo. */
-  async function recarregarAgenda() {
-    try {
-      setAgendados(await listarAgendaEventos(sessao));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível atualizar a agenda.");
     }
   }
 
@@ -279,11 +256,8 @@ function AtasDeReuniao() {
         })}
       </section>
 
-      <Tabs defaultValue="agenda" className="mt-6">
+      <Tabs defaultValue="reunioes" className="mt-6">
         <TabsList className="flex-wrap">
-          <TabsTrigger value="agenda" className="gap-1.5">
-            Agenda
-          </TabsTrigger>
           <TabsTrigger value="reunioes" className="gap-1.5">
             Reuniões
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold leading-none text-muted-foreground">
@@ -309,21 +283,6 @@ function AtasDeReuniao() {
 
         <TabsContent value="acervo">
           <AcervoAtas sessao={sessao} podeGerir={podeGerenciar} />
-        </TabsContent>
-
-        <TabsContent value="agenda">
-          <AgendaAtas
-            tipos={tipos}
-            atas={atas}
-            agendados={agendados}
-            pessoas={pessoas}
-            sessao={sessao}
-            usuarioId={usuarioId}
-            podeGerenciar={podeGerenciar}
-            carregando={carregando}
-            onVerAta={setAtaAgendaVisualizada}
-            onAlterado={() => void recarregarAgenda()}
-          />
         </TabsContent>
 
         <TabsContent value="reunioes">

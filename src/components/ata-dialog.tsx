@@ -150,6 +150,11 @@ interface AtaDialogProps {
   tipos: TipoReuniao[];
   /** Quem pode efetivar atas (Qualidade e quem gerencia o portal). */
   podeCriarSimples: boolean;
+  /**
+   * Nova ata vinculada a uma reunião de tipo (ex.: "Fazer ata da reunião" na agenda):
+   * já vem com o tipo, a data e os convocados do tipo.
+   */
+  inicial?: { tipoReuniaoId: string; dataReuniao: string } | null;
   onFechar: () => void;
   onSalvo: () => void;
 }
@@ -211,6 +216,7 @@ export function AtaDialog({
   ata,
   tipos,
   podeCriarSimples,
+  inicial = null,
   onFechar,
   onSalvo,
 }: AtaDialogProps) {
@@ -238,7 +244,7 @@ export function AtaDialog({
   const aguardandoSigilo = ata?.documento.sigilosa === true && !sigiloCarregado;
 
   const editando = ata !== null;
-  const origem = origemDaAta(ata);
+  const origem: OrigemAta = ata ? origemDaAta(ata) : inicial ? "sistema" : "simples";
   // Só atas já vinculadas a um tipo mostram o campo de tipo (somente leitura).
   const mostrarTipo = editando && origem === "sistema";
 
@@ -285,9 +291,11 @@ export function AtaDialog({
       setDataReuniao(ata.dataReuniao);
       setTexto(ata.texto);
     } else {
-      setTipoReuniaoId("");
-      // Nova ata: começa com a data de hoje, e o campo continua editável.
-      setDataReuniao(dataDeHoje());
+      const tipoInicial = inicial ? tipos.find((t) => t.id === inicial.tipoReuniaoId) : undefined;
+      setTipoReuniaoId(inicial?.tipoReuniaoId ?? "");
+      if (tipoInicial) setMarcados(tipoInicial.participantes.map((p) => ({ id: p.id, nome: p.nome })));
+      // Nova ata: começa com a data de hoje (ou a da reunião), e o campo continua editável.
+      setDataReuniao(inicial?.dataReuniao ?? dataDeHoje());
       setTexto("");
     }
   }, [aberto, ata]);

@@ -21,6 +21,7 @@ import {
 } from "date-fns";
 import type { Ata, PeriodicidadeReuniao, TipoReuniao } from "@/lib/atas";
 import type { AgendaEvento } from "@/lib/agenda-eventos";
+import type { ExtraAgenda } from "@/lib/agenda-painel";
 
 /** Tolerância em dias após a data prevista antes de marcar como atrasada. */
 export const TOLERANCIA_DIAS_ATRASO = 3;
@@ -121,7 +122,20 @@ export function montarReunioesPrevistas(
 /* Agenda — reuniões de um período (visão de calendário)                      */
 /* -------------------------------------------------------------------------- */
 
-export type SituacaoEvento = "prevista" | "atrasada" | "realizada" | "agendada";
+/** "pendente": ata efetivada ou em rascunho, ainda sem todas as assinaturas. */
+export type SituacaoEvento =
+  | "prevista"
+  | "atrasada"
+  | "realizada"
+  | "agendada"
+  | "pendente"
+  | "prazo"
+  | "auditoria";
+
+/** Concluída só quando todos os convocados assinaram; antes disso, pendente. */
+export function situacaoDaAta(ata: Ata): SituacaoEvento {
+  return ata.status === "assinada" ? "realizada" : "pendente";
+}
 
 export interface EventoAgenda {
   chave: string;
@@ -138,6 +152,8 @@ export interface EventoAgenda {
   ata: Ata | null;
   /** Evento avulso da agenda (somente quando "agendada"). */
   agendado: AgendaEvento | null;
+  /** Prazo de ação ou auditoria vindo de outro módulo (somente nesses casos). */
+  extra?: ExtraAgenda | null;
 }
 
 /** Limite de ocorrências projetadas por tipo, para evitar laços longos. */
@@ -176,6 +192,15 @@ export function montarEventosAgenda(
   const tipoPorId = new Map(tiposDoUsuario.map((tipo) => [tipo.id, tipo]));
   const eventos: EventoAgenda[] = [];
 
+  // Dia com ata do tipo: a ata é o item do dia, então a ocorrência prevista some.
+  const diasComAta = new Set<string>();
+  for (const ata of atas) {
+    const data = ata.tipoReuniaoId ? dataInicial(ata.dataReuniao) : null;
+    if (ata.tipoReuniaoId && data) {
+      diasComAta.add(`${ata.tipoReuniaoId}-${format(data, "yyyy-MM-dd")}`);
+    }
+  }
+
   for (const ata of atas) {
     const tipo = ata.tipoReuniaoId ? tipoPorId.get(ata.tipoReuniaoId) : undefined;
     if (!tipo) continue;
@@ -186,7 +211,7 @@ export function montarEventosAgenda(
       titulo: tipo.nome,
       data,
       horario: null,
-      situacao: "realizada",
+      situacao: situacaoDaAta(ata),
       tipo,
       ata,
       agendado: null,
@@ -206,6 +231,7 @@ export function montarEventosAgenda(
 
       if (n > 1 && dia < hoje) continue; // passado sem ata = mesma pendência da primeira
       if (dia < inicioDia) continue;
+      if (diasComAta.has(`${tipo.id}-${format(dia, "yyyy-MM-dd")}`)) continue;
 
       const vencida = n === 1 && differenceInCalendarDays(hoje, dia) > TOLERANCIA_DIAS_ATRASO;
 
@@ -293,7 +319,7 @@ export function montarEventosAtasMarcadas(
       titulo: ata.titulo,
       data,
       horario: null,
-      situacao: "realizada",
+      situacao: situacaoDaAta(ata),
       tipo: null,
       ata,
       agendado: null,
