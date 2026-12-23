@@ -318,9 +318,6 @@ export function AtaLeituraDialog({
       participantes={conteudo?.participantes ?? ata.documento.participantes}
       texto=""
       elaboradoPor={conteudo?.elaboradoPor ?? ata.documento.elaboradoPor}
-      aprovadoPor={conteudo?.aprovadoPor ?? ata.documento.aprovadoPor}
-      revisao={ata.documento.revisao}
-      dataRevisao={ata.documento.dataRevisao}
     />
   ) : null;
 

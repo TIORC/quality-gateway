@@ -27,10 +27,6 @@ export interface AtaPreviaProps {
   /** Texto livre da ata, mostrado em "Observações" quando preenchido. */
   texto: string;
   elaboradoPor: string;
-  aprovadoPor: string;
-  revisao: string;
-  /** Data da revisão no formato `AAAA-MM-DD`. */
-  dataRevisao: string;
   /** Linhas (índice) a destacar por terem erro na importação do texto. */
   destaques?: {
     pauta?: ReadonlySet<number>;
@@ -114,9 +110,6 @@ export function AtaPrevia({
   participantes,
   texto,
   elaboradoPor,
-  aprovadoPor,
-  revisao,
-  dataRevisao,
   destaques,
 }: AtaPreviaProps) {
   // A prévia mostra exatamente as linhas do formulário: o que for removido some do documento.
@@ -291,18 +284,11 @@ export function AtaPrevia({
 
       {/* Rodapé: responsáveis e revisão. Na impressão, fica fixo no pé de cada página. */}
       <div className="ata-rodape">
-        <Tabela larguras={[3480, 3480, 3700]}>
+        <Tabela larguras={[1]}>
           <tbody>
             <tr>
               <td style={{ ...celula, border: "none" }}>
                 <b>Elaborado por:</b> {elaboradoPor.trim()}
-              </td>
-              <td style={{ ...celula, border: "none" }}>
-                <b>Aprovado por:</b> {aprovadoPor.trim()}
-              </td>
-              <td style={{ ...celula, border: "none" }}>
-                <b>Revisão:</b> {revisao.trim() || "1"} &nbsp; <b>Data:</b>{" "}
-                {dataBrasil(dataRevisao)}
               </td>
             </tr>
           </tbody>

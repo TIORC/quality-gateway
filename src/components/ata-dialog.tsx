@@ -915,9 +915,6 @@ export function AtaDialog({
               participantes={participantes}
               texto={texto}
               elaboradoPor={elaboradoPor}
-              aprovadoPor={aprovadoPor}
-              revisao={revisao}
-              dataRevisao={dataRevisao}
               destaques={
                 importou
                   ? {
