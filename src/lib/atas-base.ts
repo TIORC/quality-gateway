@@ -9,6 +9,7 @@
  */
 import { traduzErro, tabelaAusente } from "@/lib/organizacao";
 import { clienteLivre } from "@/lib/supabase-livro";
+import { situacaoSalva } from "@/lib/atas-importar";
 import type {
   Ata,
   AtaAcao,
@@ -130,7 +131,7 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
     return {
       nome: textoDe(item["nome"]),
       cargo: textoDe(item["cargo"]),
-      situacao: textoDe(item["situacao"]),
+      situacao: situacaoSalva(textoDe(item["situacao"])),
       ...(usuarioId ? { usuarioId } : {}),
     };
   });

@@ -35,8 +35,24 @@ export interface AtaImportada {
   avisos: AvisoImportacao[];
 }
 
-export const SITUACOES_PRESENCA = ["presente", "ausente", "ausente férias"] as const;
+export const SITUACOES_PRESENCA = [
+  "presente",
+  "ausente",
+  "parcialmente presente",
+  "férias/folga",
+  "falta justificada",
+] as const;
 export type SituacaoPresenca = (typeof SITUACOES_PRESENCA)[number];
+
+/** Chave normalizada (sem acento, minúscula) → situação. Inclui "ausente férias", a grafia antiga. */
+const CHAVES_SITUACAO: Record<string, SituacaoPresenca> = {
+  presente: "presente",
+  ausente: "ausente",
+  "parcialmente presente": "parcialmente presente",
+  "ferias/folga": "férias/folga",
+  "ausente ferias": "férias/folga",
+  "falta justificada": "falta justificada",
+};
 
 /** Minúsculas, sem acento e sem espaços nas pontas — para comparar marcadores e palavras. */
 function normalizar(valor: string): string {
@@ -89,21 +105,18 @@ function quandoNormalizado(valor: string): string | null {
 /** Lê a situação: caixa marcada com x (`[x] presente`) ou a palavra direto. */
 export function lerSituacao(valor: string): SituacaoPresenca | null {
   const texto = normalizar(valor).replace(/\s+/g, " ");
-  const marcadas = [...texto.matchAll(/\[\s*x\s*\]\s*(ausente ferias|ausente|presente)/g)].map(
-    (m) => m[1],
+  const marcadas = [...texto.matchAll(/\[\s*x\s*\]\s*([a-z/ ]+?)(?=\s*\[|$)/g)].map((m) =>
+    (m[1] ?? "").trim(),
   );
   const alvo = marcadas.length > 0 ? marcadas : [texto];
   if (alvo.length !== 1) return null;
-  switch (alvo[0]) {
-    case "presente":
-      return "presente";
-    case "ausente":
-      return "ausente";
-    case "ausente ferias":
-      return "ausente férias";
-    default:
-      return null;
-  }
+  const chave = alvo[0] ?? "";
+  return Object.prototype.hasOwnProperty.call(CHAVES_SITUACAO, chave) ? CHAVES_SITUACAO[chave]! : null;
+}
+
+/** Situação gravada numa ata: converte a grafia antiga; valor desconhecido permanece como está. */
+export function situacaoSalva(valor: string): string {
+  return lerSituacao(valor) ?? valor;
 }
 
 type Marcador = "ata" | "data" | "inicio" | "fim" | BlocoTabela;

@@ -577,7 +577,7 @@ export function AtaDialog({
                   value={textoColado}
                   onChange={(e) => setTextoColado(e.target.value)}
                   placeholder={
-                    "ATA: Reunião semanal de lideranças\nDATA: 16/12/2026\nINICIO: 08:00\nFIM: 09:30\n\n#ITENS\nitem|area|tema|descricao\n1|Fiscal|Teste|Descrição\n\n#PLANOS\nnumero|o que|como|quem|quando\nPA 1.1|Teste|Como fazer|Qualidade|até 16/12/2026\n\n#PRESENTES\nnome|setor|situacao\nFulano|Fiscal|[x] presente [ ] ausente [ ] ausente férias"
+                    "ATA: Reunião semanal de lideranças\nDATA: 16/12/2026\nINICIO: 08:00\nFIM: 09:30\n\n#ITENS\nitem|area|tema|descricao\n1|Fiscal|Teste|Descrição\n\n#PLANOS\nnumero|o que|como|quem|quando\nPA 1.1|Teste|Como fazer|Qualidade|até 16/12/2026\n\n#PRESENTES\nnome|setor|situacao\nFulano|Fiscal|[x] presente [ ] ausente [ ] férias/folga"
                   }
                   className="min-h-[110px] bg-background font-mono text-[12px] text-foreground placeholder:text-muted-foreground"
                 />
