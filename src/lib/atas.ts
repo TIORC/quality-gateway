@@ -147,7 +147,7 @@ export interface DocumentoAta {
 }
 
 /** Nome do documento no cabeçalho quando a ata não define outro. */
-export const NOME_DOCUMENTO_PADRAO = "ATA DE REUNIÃO ESTRATÉGICA · POR DEPARTAMENTO";
+export const NOME_DOCUMENTO_PADRAO = "ATA DE REUNIÃO ESTRATÉGICA";
 
 export interface Ata {
   id: string;

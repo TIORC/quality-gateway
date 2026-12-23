@@ -145,7 +145,7 @@ export function AtaPrevia({
       }}
     >
       {/* Cabeçalho: logo + título + página */}
-      <Tabela larguras={[2640, 6600, 1320]}>
+      <Tabela larguras={[2640, 7920]}>
         <tbody>
           <tr>
             <td style={{ ...celula, border: "none", verticalAlign: "middle" }}>
@@ -159,16 +159,20 @@ export function AtaPrevia({
               style={{
                 ...celula,
                 border: "none",
-                textAlign: "center",
                 verticalAlign: "middle",
-                fontSize: 16,
-                fontWeight: 700,
+                padding: 0,
               }}
             >
-              {nomeDocumento.trim() || NOME_DOCUMENTO_PADRAO}
-            </td>
-            <td style={{ ...celula, border: "none", textAlign: "right", fontSize: 11 }}>
-              Página 1
+              <div style={{ textAlign: "right", fontSize: 11 }}>Página 1</div>
+              <div
+                style={{
+                  textAlign: "center",
+                  fontSize: 16,
+                  fontWeight: 700,
+                }}
+              >
+                {nomeDocumento.trim() || NOME_DOCUMENTO_PADRAO}
+              </div>
             </td>
           </tr>
         </tbody>
