@@ -12,7 +12,7 @@ import {
   conteudoArquivoAcervo, criarPasta, enviarArquivosAcervo, excluirArquivoAcervo, excluirPasta, listarAcervo, urlArquivoAcervo,
   type ArquivoAcervo, type EntradaArquivoAcervo, type PastaAcervo,
 } from "@/lib/atas-acervo";
-import { ehUsuarioDaQualidade } from "@/lib/permissoes";
+import { normalizarSetor } from "@/lib/niveis-acesso";
 
 type Sessao = ReturnType<typeof getSession>;
 
@@ -25,8 +25,8 @@ export function AcervoAtas({ sessao, podeGerir }: { sessao: Sessao; podeGerir: b
   const [fila, setFila] = useState<EntradaArquivoAcervo[] | null>(null);
   const [enviando, setEnviando] = useState(false);
   const seletor = useRef<HTMLInputElement>(null);
-  // Só o setor da Qualidade baixa; os demais abrem o arquivo dentro do sistema.
-  const podeBaixar = ehUsuarioDaQualidade(sessao);
+  // Só quem está no setor da Qualidade baixa (papel de admin/gestor não basta); os demais visualizam no sistema.
+  const podeBaixar = normalizarSetor(sessao?.setor) === "qualidade";
   const [visualizando, setVisualizando] = useState<{ item: ArquivoAcervo; url?: string; arquivo?: Blob } | null>(null);
 
   const recarregar = useCallback(async () => {
