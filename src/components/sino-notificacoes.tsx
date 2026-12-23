@@ -69,6 +69,8 @@ export function SinoNotificacoes() {
       void router.navigate({ to: "/planos-de-acao", search: { abrir: n.planoId } });
     } else if (n.ocorrenciaId) {
       void router.navigate({ to: "/ocorrencias", search: { abrir: n.ocorrenciaId } });
+    } else if (n.ataId) {
+      void router.navigate({ to: "/atas-de-reuniao" });
     } else {
       void router.navigate({ to: "/painel" });
     }

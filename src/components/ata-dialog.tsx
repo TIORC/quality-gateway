@@ -48,7 +48,7 @@ function tituloDaAta(areas: string): string {
   return areas.trim() || "Ata de reunião estratégica";
 }
 import { documentoVazio, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
-import { atualizarAta, criarAta, efetivarAta } from "@/lib/atas-crud";
+import { atualizarAta, criarAta, efetivarAta, notificarCopiaAta } from "@/lib/atas-crud";
 import { SigiloPainel } from "@/components/sigilo-painel";
 import { conteudoSigilosoDaAta, protegerDocumento } from "@/lib/atas-sigilo";
 import { useSigiloDesbloqueado } from "@/lib/sigilo";
@@ -80,6 +80,62 @@ function Mini({ rotulo, children }: CampoProps) {
     <div className="min-w-0 space-y-1">
       <span className="text-[11px] font-medium text-[#64748B]">{rotulo}</span>
       {children}
+    </div>
+  );
+}
+
+/** Remove acentos e põe em minúsculas, para comparar nomes na busca. */
+function semAcento(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/**
+ * Campo de nome do participante. Digitar "@" abre a lista de pessoas do cadastro;
+ * ao escolher, o nome entra no campo e a pessoa recebe a cópia da ata.
+ */
+function NomeComMencao({
+  valor,
+  pessoas,
+  onChange,
+}: {
+  valor: string;
+  pessoas: UsuarioAtaRow[];
+  onChange: (nome: string, usuarioId?: string) => void;
+}) {
+  const [focado, setFocado] = useState(false);
+  const busca = /@([^@]*)$/.exec(valor);
+  const termo = busca?.[1] !== undefined ? semAcento(busca[1].trim()) : null;
+  const sugestoes =
+    termo === null
+      ? []
+      : pessoas.filter((p) => semAcento(p.nome).includes(termo)).slice(0, 6);
+
+  return (
+    <div className="relative">
+      <Input
+        value={valor}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setFocado(true)}
+        onBlur={() => setFocado(false)}
+        placeholder="Digite @ para escolher a pessoa"
+      />
+      {focado && sugestoes.length > 0 ? (
+        <ul className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border border-border bg-popover py-1 text-sm text-popover-foreground shadow-md">
+          {sugestoes.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                // mousedown sem perder o foco do campo: o clique chega antes do blur.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onChange(valor.replace(/@[^@]*$/, p.nome), p.id)}
+                className="block w-full px-3 py-1.5 text-left hover:bg-accent"
+              >
+                {p.nome}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -279,6 +335,13 @@ export function AtaDialog({
     setParticipantes((lista) => lista.map((l) => (l.id === id ? { ...l, [campo]: valor } : l)));
   }
 
+  /** Nome do participante: digitar limpa o vínculo com o cadastro; escolher com @ o define. */
+  function atualizarNomeParticipante(id: number, nome: string, usuarioId?: string) {
+    setParticipantes((lista) =>
+      lista.map((l) => (l.id === id ? { ...l, nome, usuarioId } : l)),
+    );
+  }
+
   /** Documento completo, sem os `id` do formulário, pronto para gravar. */
   function montarDocumento(): DocumentoAta {
     return {
@@ -302,10 +365,11 @@ export function AtaDialog({
       })),
       participantes: participantes
         .filter((p) => p.nome.trim() || p.cargo.trim())
-        .map(({ nome, cargo, situacao }) => ({
+        .map(({ nome, cargo, situacao, usuarioId }) => ({
           nome: nome.trim(),
           cargo: cargo.trim(),
           situacao: (situacao ?? "").trim(),
+          ...(usuarioId ? { usuarioId } : {}),
         })),
       elaboradoPor: elaboradoPor.trim(),
       // Campos removidos do formulário: gravados vazios no documento.
@@ -386,6 +450,13 @@ export function AtaDialog({
           ? "Ata sigilosa enviada aos convocados. Planos de ação não são gerados automaticamente para atas sigilosas."
           : `Ata enviada aos convocados: ${criados} plano(s) de ação criados.`,
       );
+      // A ata já foi efetivada: falha na cópia não pode parecer falha da efetivação.
+      try {
+        const copias = await notificarCopiaAta(ata.id, getSession());
+        if (copias > 0) toast.success(`Cópia enviada a ${copias} participante(s) pelo sino da plataforma.`);
+      } catch (e) {
+        toast.warning(`Ata efetivada, mas a cópia não foi enviada: ${traduzErro(e).message}`);
+      }
       onSalvo();
     } catch (e) {
       toast.error(traduzErro(e).message);
@@ -802,9 +873,10 @@ export function AtaDialog({
                   className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_9rem_auto]"
                 >
                   <Mini rotulo={`Nome ${indice + 1}`}>
-                    <Input
-                      value={linha.nome}
-                      onChange={(e) => atualizarParticipante(linha.id, "nome", e.target.value)}
+                    <NomeComMencao
+                      valor={linha.nome}
+                      pessoas={pessoas}
+                      onChange={(nome, usuarioId) => atualizarNomeParticipante(linha.id, nome, usuarioId)}
                     />
                   </Mini>
                   <Mini rotulo="Cargo / função">

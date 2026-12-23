@@ -255,6 +255,20 @@ export async function efetivarAta(id: string, sessao: UserSession | null): Promi
 }
 
 /**
+ * Envia a cópia da ata (notificação no sino) aos participantes marcados com @.
+ * Devolve quantas notificações foram criadas. Regras no banco (`notificar_copia_ata`).
+ */
+export async function notificarCopiaAta(id: string, sessao: UserSession | null): Promise<number> {
+  const client = clienteLivre();
+  const { data, error } = await client.rpc("notificar_copia_ata", {
+    email_caller: emailDaSessao(sessao),
+    ata_id: id,
+  });
+  if (error) throw traduzErro(error);
+  return Number(data ?? 0);
+}
+
+/**
  * Registra "Ciente e concordo" ou "Discordo" (com motivo) do convocado na versão
  * atual da ata. Devolve o status da ata depois da resposta: quando todos estão
  * cientes, ela passa a `assinada`. Regras no banco (`registrar_ciencia`).

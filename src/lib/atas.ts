@@ -122,6 +122,8 @@ export interface ParticipanteDocumento {
   cargo: string;
   /** "presente", "ausente" ou "ausente férias"; vazio quando não informado. */
   situacao?: string;
+  /** Cadastro escolhido com @: recebe a cópia da ata por notificação ao efetivar. */
+  usuarioId?: string;
 }
 
 /** Documento completo da ata, guardado em `atas.documento` (jsonb). */

@@ -125,11 +125,15 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
     quando: textoDe(item["quando"]),
     status: textoDe(item["status"]),
   }));
-  const participantes: ParticipanteDocumento[] = listaDe(o["participantes"]).map((item) => ({
-    nome: textoDe(item["nome"]),
-    cargo: textoDe(item["cargo"]),
-    situacao: textoDe(item["situacao"]),
-  }));
+  const participantes: ParticipanteDocumento[] = listaDe(o["participantes"]).map((item) => {
+    const usuarioId = textoDe(item["usuarioId"]);
+    return {
+      nome: textoDe(item["nome"]),
+      cargo: textoDe(item["cargo"]),
+      situacao: textoDe(item["situacao"]),
+      ...(usuarioId ? { usuarioId } : {}),
+    };
+  });
   return {
     nomeDocumento: textoDe(o["nomeDocumento"]),
     marcados: listaDe(o["marcados"])
