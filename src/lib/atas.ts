@@ -104,6 +104,8 @@ export interface PautaDocumento {
   area: string;
   pauta: string;
   descricao: string;
+  /** Assunto de Gestão de Pessoas: só o RH e o Gestor da Qualidade veem o conteúdo. */
+  gestaoPessoas?: boolean;
 }
 
 /** Linha do plano de ação da ata. */
@@ -196,12 +198,13 @@ export interface AtaAcao {
   statusSugestao: StatusSugestaoAcao;
 }
 
-export const DECISOES_CIENCIA = ["ciente", "discordo"] as const;
+export const DECISOES_CIENCIA = ["ciente", "discordo", "sugestao"] as const;
 export type DecisaoCiencia = (typeof DECISOES_CIENCIA)[number];
 
 export const DECISAO_CIENCIA_LABELS: Record<DecisaoCiencia, string> = {
   ciente: "Ciente e concordo",
   discordo: "Discordo",
+  sugestao: "Sugestão",
 };
 
 export interface AtaAssinatura {

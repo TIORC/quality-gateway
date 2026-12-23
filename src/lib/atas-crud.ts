@@ -27,7 +27,8 @@ import type {
   TipoReuniao,
   UsuarioRef,
 } from "@/lib/atas";
-import { ataDoRow, tipoReuniaoDoRow, type Rec } from "@/lib/atas-base";
+import { ataDoRow, documentoDoJson, str, tipoReuniaoDoRow, type Rec } from "@/lib/atas-base";
+import type { AlteracaoAta, ItemAlteracao, VersaoAta } from "@/lib/atas-alteracoes";
 
 export interface EntradaTipoReuniao {
   nome: string;
@@ -309,4 +310,112 @@ export async function mudarStatusAcaoAta(
     novo_status: status,
   });
   if (error) throw traduzErro(error);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Versões enviadas, alterações destacadas e leitura                          */
+/* -------------------------------------------------------------------------- */
+
+/** Últimas versões enviadas da ata (a mais recente primeiro). */
+export async function versoesDaAta(ataId: string, limite = 2): Promise<VersaoAta[]> {
+  const { data, error } = await clienteLivre()
+    .from("ata_versoes")
+    .select("versao,titulo,data_reuniao,texto,documento")
+    .eq("ata", ataId)
+    .order("versao", { ascending: false })
+    .limit(limite);
+  if (error) throw traduzErro(error);
+  return ((data ?? []) as Rec[]).map((r) => ({
+    versao: Number(r["versao"] ?? 1),
+    titulo: str(r["titulo"]),
+    dataReuniao: str(r["data_reuniao"]),
+    texto: str(r["texto"]),
+    documento: documentoDoJson(r["documento"]),
+  }));
+}
+
+/**
+ * Guarda as alterações da versão nova e avisa os convocados. O banco só registra
+ * quando a versão anterior foi assinada por todos. Devolve quantos pontos foram guardados.
+ */
+export async function registrarAlteracoesAta(
+  ataId: string,
+  itens: ItemAlteracao[],
+  sessao: UserSession | null,
+): Promise<number> {
+  const { data, error } = await clienteLivre().rpc("registrar_alteracoes_ata", {
+    email_caller: emailDaSessao(sessao),
+    ata_id: ataId,
+    itens: itens.map((i) => ({
+      secao: i.secao,
+      item: i.item,
+      rotulo: i.rotulo,
+      antes: i.antes,
+      depois: i.depois,
+    })),
+  });
+  if (error) throw traduzErro(error);
+  return Number(data ?? 0);
+}
+
+/** Alterações destacadas de uma versão da ata. */
+export async function alteracoesDaVersao(ataId: string, versao: number): Promise<AlteracaoAta[]> {
+  const { data, error } = await clienteLivre()
+    .from("ata_alteracoes")
+    .select("id,versao,secao,item,rotulo,antes,depois")
+    .eq("ata", ataId)
+    .eq("versao", versao)
+    .order("criado_em", { ascending: true });
+  if (error) throw traduzErro(error);
+  return ((data ?? []) as Rec[]).map((r) => ({
+    id: str(r["id"]),
+    versao: Number(r["versao"] ?? 1),
+    secao: str(r["secao"]),
+    item: typeof r["item"] === "number" ? r["item"] : null,
+    rotulo: str(r["rotulo"]),
+    antes: str(r["antes"]),
+    depois: str(r["depois"]),
+  }));
+}
+
+/** Marca que o usuário abriu a ata (unidade e setor ficam guardados com a leitura). */
+export async function registrarLeituraAta(ataId: string, sessao: UserSession | null): Promise<void> {
+  const { error } = await clienteLivre().rpc("registrar_leitura_ata", {
+    email_caller: emailDaSessao(sessao),
+    ata_id: ataId,
+  });
+  if (error) throw traduzErro(error);
+}
+
+export interface LinhaAcompanhamento {
+  usuarioId: string;
+  nome: string;
+  unidade: string;
+  setor: string;
+  vistoEm: string | null;
+  decisao: DecisaoCiencia | null;
+  assinadoEm: string | null;
+  motivo: string;
+}
+
+/** Quem leu e deu ciência da versão atual, com unidade e setor. Só a Qualidade. */
+export async function acompanhamentoAta(
+  ataId: string,
+  sessao: UserSession | null,
+): Promise<LinhaAcompanhamento[]> {
+  const { data, error } = await clienteLivre().rpc("acompanhamento_ata", {
+    email_caller: emailDaSessao(sessao),
+    ata_id: ataId,
+  });
+  if (error) throw traduzErro(error);
+  return ((data ?? []) as Rec[]).map((r) => ({
+    usuarioId: str(r["usuario"]),
+    nome: str(r["nome"]),
+    unidade: str(r["unidade"]),
+    setor: str(r["setor"]),
+    vistoEm: r["visto_em"] ? str(r["visto_em"]) : null,
+    decisao: r["decisao"] ? (str(r["decisao"]) as DecisaoCiencia) : null,
+    assinadoEm: r["assinado_em"] ? str(r["assinado_em"]) : null,
+    motivo: str(r["motivo"]),
+  }));
 }

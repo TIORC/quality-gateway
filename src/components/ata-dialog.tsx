@@ -48,7 +48,9 @@ function tituloDaAta(areas: string): string {
   return areas.trim() || "Ata de reunião estratégica";
 }
 import { documentoVazio, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
-import { atualizarAta, criarAta, efetivarAta, notificarCopiaAta } from "@/lib/atas-crud";
+import { atualizarAta, criarAta, efetivarAta, notificarCopiaAta, registrarAlteracoesAta, versoesDaAta } from "@/lib/atas-crud";
+import { compararVersoes } from "@/lib/atas-alteracoes";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SigiloPainel } from "@/components/sigilo-painel";
 import { conteudoSigilosoDaAta, protegerDocumento } from "@/lib/atas-sigilo";
 import { useSigiloDesbloqueado } from "@/lib/sigilo";
@@ -349,11 +351,12 @@ export function AtaDialog({
       marcados: marcados.map(({ id, nome }) => ({ id, nome })),
       areas: areas.trim(),
       horario: horario.trim(),
-      pauta: pauta.map(({ numero, area, pauta: assunto, descricao }) => ({
+      pauta: pauta.map(({ numero, area, pauta: assunto, descricao, gestaoPessoas }) => ({
         numero: (numero ?? "").trim(),
         area: area.trim(),
         pauta: assunto.trim(),
         descricao: descricao.trim(),
+        ...(gestaoPessoas ? { gestaoPessoas: true } : {}),
       })),
       plano: plano.map(({ numero, oQue, como, quem, quando, status }) => ({
         numero: numero.trim(),
@@ -445,6 +448,21 @@ export function AtaDialog({
         getSession(),
       );
       const criados = await efetivarAta(ata.id, getSession());
+      // Ata já assinada que foi editada: destaca os pontos alterados para os convocados.
+      try {
+        const [atual, anterior] = await versoesDaAta(ata.id, 2);
+        if (atual && anterior) {
+          const itens = compararVersoes(anterior, atual);
+          if (itens.length > 0) {
+            const guardados = await registrarAlteracoesAta(ata.id, itens, getSession());
+            if (guardados > 0) {
+              toast.warning(`${guardados} ponto(s) alterado(s) em relação à versão assinada, destacados para os convocados.`);
+            }
+          }
+        }
+      } catch (e) {
+        toast.warning(`Ata enviada, mas as alterações não foram destacadas: ${traduzErro(e).message}`);
+      }
       toast.success(
         sigilosa
           ? "Ata sigilosa enviada aos convocados. Planos de ação não são gerados automaticamente para atas sigilosas."
@@ -768,6 +786,21 @@ export function AtaDialog({
                       className="min-h-[60px] text-[13px]"
                     />
                   </Mini>
+                  <label className="flex items-start gap-2 text-[12.5px] text-[#334155]">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={linha.gestaoPessoas === true}
+                      onCheckedChange={(marcado) =>
+                        setPauta((lista) =>
+                          lista.map((l) => (l.id === linha.id ? { ...l, gestaoPessoas: marcado === true } : l)),
+                        )
+                      }
+                    />
+                    <span>
+                      Assunto de Gestão de Pessoas. Só o RH e o Gestor da Qualidade veem o conteúdo; os
+                      demais veem apenas “Gestão de Pessoas”.
+                    </span>
+                  </label>
                 </div>
               ))}
             </section>
@@ -950,6 +983,7 @@ export function AtaDialog({
               Prévia do documento
             </p>
             <AtaPrevia
+              verGestaoPessoas
               nomeDocumento={nomeDocumento}
               dataReuniao={dataReuniao}
               areas={areas}

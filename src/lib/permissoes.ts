@@ -352,6 +352,16 @@ export function podeGerenciarPoliticas(session: UserSession | null | undefined):
 }
 
 /**
+ * Vê o conteúdo de assuntos de Gestão de Pessoas nas atas: setor RH ou Gestor da Qualidade.
+ * Os demais veem só a linha "Gestão de Pessoas".
+ */
+export function podeVerGestaoPessoas(session: UserSession | null | undefined): boolean {
+  if (!session) return false;
+  if (normalizarSetor(session.setor) === "rh") return true;
+  return session.nivelAcesso === NIVEL_GESTOR_QUALIDADE;
+}
+
+/**
  * Regra geral do portal: quem não é do setor da Qualidade não pode criar,
  * editar ou excluir conteúdo (com as exceções de abrir ocorrência e sugerir
  * melhorias). Fica apenas em leitura, salvo o que o gestor da Qualidade

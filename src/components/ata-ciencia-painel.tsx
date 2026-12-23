@@ -1,6 +1,7 @@
 /**
  * Ciência da ata: mostra quem já respondeu e deixa o convocado marcar
- * "Ciente e concordo" (vale como assinatura) ou "Discordo", com o motivo.
+ * "Ciente e concordo" (vale como assinatura), "Discordo" ou "Sugestão", com o texto.
+ * A sugestão não conta como ciência.
  * Se alguém discordar, a Qualidade volta a ata para rascunho, edita e envia
  * de novo: isso abre uma nova versão e as respostas anteriores ficam no histórico.
  */
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { getSession } from "@/lib/auth";
 import type { Ata, AtaAssinatura, TipoReuniao } from "@/lib/atas";
-import { DECISAO_CIENCIA_LABELS } from "@/lib/atas";
+import { DECISAO_CIENCIA_LABELS, type DecisaoCiencia } from "@/lib/atas";
 import { convocadosDaAta, listarCienciasDaAta } from "@/lib/atas-base";
 import { registrarCiencia } from "@/lib/atas-crud";
 import { traduzErro } from "@/lib/organizacao";
@@ -36,7 +37,8 @@ function quando(valor: string): string {
 
 export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: Props) {
   const [respostas, setRespostas] = useState<AtaAssinatura[]>([]);
-  const [discordando, setDiscordando] = useState(false);
+  // Resposta que pede texto: discordância ou sugestão (null = escolhendo).
+  const [modo, setModo] = useState<"discordo" | "sugestao" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -52,7 +54,7 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
 
   useEffect(() => {
     void carregar();
-    setDiscordando(false);
+    setModo(null);
     setMotivo("");
   }, [carregar, ata.status, ata.versao]);
 
@@ -70,7 +72,7 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
   if (ata.status === "rascunho" && respostas.length === 0) return null;
   if (convocados.length === 0 && respostas.length === 0) return null;
 
-  async function responder(decisao: "ciente" | "discordo") {
+  async function responder(decisao: DecisaoCiencia) {
     if (enviando) return;
     setEnviando(true);
     try {
@@ -78,11 +80,13 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
       toast.success(
         decisao === "discordo"
           ? "Discordância registrada. A Qualidade foi avisada pela ata."
-          : status === "assinada"
-            ? "Ciência registrada. Todos concordaram: ata concluída."
-            : "Ciência registrada.",
+          : decisao === "sugestao"
+            ? "Sugestão enviada à Qualidade. Sua ciência continua pendente."
+            : status === "assinada"
+              ? "Ciência registrada. Todos concordaram: ata concluída."
+              : "Ciência registrada.",
       );
-      setDiscordando(false);
+      setModo(null);
       setMotivo("");
       await carregar();
       onAlterada?.();
@@ -140,6 +144,9 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
                 {r?.decisao === "discordo" && r.motivo ? (
                   <span className="block text-[#991B1B]">Motivo: {r.motivo}</span>
                 ) : null}
+                {r?.decisao === "sugestao" && r.motivo ? (
+                  <span className="block text-[#1E3A8A]">Sugestão: {r.motivo}</span>
+                ) : null}
               </span>
             </li>
           );
@@ -153,29 +160,33 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
               ? `Sua resposta: ${DECISAO_CIENCIA_LABELS[minha.decisao]}. Você pode mudar enquanto a ata estiver aberta.`
               : "Leia a ata acima e registre sua resposta."}
           </p>
-          {discordando ? (
+          {modo ? (
             <>
               <Textarea
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
-                placeholder="Explique o que está errado ou do que você discorda…"
+                placeholder={
+                  modo === "discordo"
+                    ? "Explique o que está errado ou do que você discorda…"
+                    : "Escreva a sugestão de alteração para a Qualidade…"
+                }
                 className="min-h-[80px] text-[13px]"
               />
               <div className="flex gap-2">
                 <Button
                   type="button"
                   size="sm"
-                  variant="destructive"
+                  variant={modo === "discordo" ? "destructive" : "default"}
                   disabled={enviando || !motivo.trim()}
-                  onClick={() => void responder("discordo")}
+                  onClick={() => void responder(modo)}
                 >
-                  Enviar discordância
+                  {modo === "discordo" ? "Enviar discordância" : "Enviar sugestão"}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setDiscordando(false)}
+                  onClick={() => setModo(null)}
                   disabled={enviando}
                 >
                   Cancelar
@@ -197,7 +208,16 @@ export function AtaCienciaPainel({ ata, tipo, usuarioId, sessao, onAlterada }: P
                 size="sm"
                 variant="outline"
                 disabled={enviando}
-                onClick={() => setDiscordando(true)}
+                onClick={() => setModo("sugestao")}
+              >
+                Sugerir alteração
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={enviando}
+                onClick={() => setModo("discordo")}
               >
                 Discordo
               </Button>

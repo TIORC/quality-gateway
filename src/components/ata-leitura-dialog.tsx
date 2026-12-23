@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { format, parseISO } from "date-fns";
 import {
   Building2,
   CalendarDays,
   Check,
-  Printer,
   RotateCcw,
   Sparkles,
   Users,
@@ -44,14 +42,33 @@ import { ORIGEM_ATA_LABELS, STATUS_ATA_LABELS, STATUS_SUGESTAO_ACAO_LABELS } fro
 import { listarAcoesDaAta, listarUsuariosDasAtas, type UsuarioAtaRow } from "@/lib/atas-base";
 import type { PlanoAcao } from "@/lib/planos";
 import { listarPlanos } from "@/lib/planos-base";
-import { mudarStatusAcaoAta, salvarLeituraAssistida, voltarAtaParaRascunho } from "@/lib/atas-crud";
+import {
+  alteracoesDaVersao,
+  mudarStatusAcaoAta,
+  registrarLeituraAta,
+  salvarLeituraAssistida,
+  voltarAtaParaRascunho,
+} from "@/lib/atas-crud";
+import {
+  posicoesAlteradas,
+  SECAO_PARTICIPANTES,
+  SECAO_PAUTA,
+  SECAO_PLANO,
+  type AlteracaoAta,
+} from "@/lib/atas-alteracoes";
+import { AtaAcompanhamento } from "@/components/ata-acompanhamento";
 import {
   gerarLeituraAssistida,
   type AcaoSugeridaAta,
   type SetorCitadoSugerido,
 } from "@/lib/atas-ia";
 import { carregarSetoresECargos, traduzErro, type SetorConfig } from "@/lib/organizacao";
-import { ehAdministrador, podeEditarAta, podeGerenciarConteudo } from "@/lib/permissoes";
+import {
+  ehAdministrador,
+  podeEditarAta,
+  podeGerenciarConteudo,
+  podeVerGestaoPessoas,
+} from "@/lib/permissoes";
 import { ConfirmarDialog } from "@/components/confirmar-dialog";
 
 interface Props {
@@ -286,6 +303,42 @@ export function AtaLeituraDialog({
     }
   }
 
+  // Abrir a ata conta como leitura (unidade e setor de quem leu ficam guardados).
+  useEffect(() => {
+    if (!aberto || !ata) return;
+    void registrarLeituraAta(ata.id, sessao).catch(() => undefined);
+    // Só ao abrir a ata; `sessao` muda de referência a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, ata?.id]);
+
+  // Pontos alterados desde a última versão assinada (ata reenviada depois da assinatura).
+  const [alteracoes, setAlteracoes] = useState<AlteracaoAta[]>([]);
+  useEffect(() => {
+    setAlteracoes([]);
+    if (!aberto || !ata || ata.versao < 2) return;
+    let ativo = true;
+    alteracoesDaVersao(ata.id, ata.versao)
+      .then((lista) => {
+        if (ativo) setAlteracoes(lista);
+      })
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [aberto, ata?.id, ata?.versao]);
+
+  // Impressão e PDF são bloqueados: o atalho de imprimir não faz nada enquanto a ata está aberta.
+  useEffect(() => {
+    if (!aberto) return;
+    function bloquearImpressao(evento: KeyboardEvent) {
+      if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "p") {
+        evento.preventDefault();
+      }
+    }
+    window.addEventListener("keydown", bloquearImpressao);
+    return () => window.removeEventListener("keydown", bloquearImpressao);
+  }, [aberto]);
+
   // Ata sigilosa: o conteúdo só aparece depois de desbloquear o sigilo.
   const sigiloAberto = useSigiloDesbloqueado();
   const [conteudo, setConteudo] = useState<ConteudoSigiloso | null>(null);
@@ -318,6 +371,12 @@ export function AtaLeituraDialog({
       participantes={conteudo?.participantes ?? ata.documento.participantes}
       texto=""
       elaboradoPor={conteudo?.elaboradoPor ?? ata.documento.elaboradoPor}
+      verGestaoPessoas={podeVerGestaoPessoas(sessao)}
+      alterados={{
+        pauta: posicoesAlteradas(alteracoes, SECAO_PAUTA),
+        plano: posicoesAlteradas(alteracoes, SECAO_PLANO),
+        participantes: posicoesAlteradas(alteracoes, SECAO_PARTICIPANTES),
+      }}
     />
   ) : null;
 
@@ -334,11 +393,8 @@ export function AtaLeituraDialog({
           carregando={voltando}
           onConfirmar={() => void voltarRascunho()}
         />
-        {/* Na impressão, só o arquivo aparece: ele é levado para o fim do <body>. */}
-        <style>{`.ata-impressao-area{display:none}@media print{html,html body,html body[data-scroll-locked],html[data-scroll-locked]{height:auto!important;overflow:visible!important;position:static!important}body>*:not(.ata-impressao-area){display:none!important}.ata-impressao-area{display:block!important;position:static!important;height:auto!important;overflow:visible!important}.ata-impressao-area article{box-shadow:none!important;padding:0 0 18mm!important}.ata-impressao-area .ata-rodape{position:fixed!important;left:0;right:0;bottom:0;background:#fff}@page{size:A4;margin:12mm}}`}</style>
-        {arquivo && typeof document !== "undefined"
-          ? createPortal(<div className="ata-impressao-area">{arquivo}</div>, document.body)
-          : null}
+        {/* Ata só se vê na tela: a impressão e o PDF ficam em branco. */}
+        <style>{`@media print{html body{display:none!important}}`}</style>
         <DialogHeader>
           <DialogTitle>{ata?.titulo ?? "Ata de reunião"}</DialogTitle>
           <DialogDescription>
@@ -362,9 +418,41 @@ export function AtaLeituraDialog({
             />
           ) : null}
 
+          {/* Quem leu e deu ciência, com unidade e setor: só a Qualidade. */}
+          {ata && (podeGerenciarConteudo(sessao) || ehAdministrador(sessao)) ? (
+            <AtaAcompanhamento ata={ata} sessao={sessao} />
+          ) : null}
+
           {/* Arquivo da ata (prévia pronta para impressão) ---------------------- */}
+          {alteracoes.length > 0 ? (
+            <section className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3">
+              <h3 className="text-[12px] font-semibold text-[#92400E]">
+                Alterações em relação à versão assinada ({alteracoes.length})
+              </h3>
+              <ul className="mt-2 space-y-1.5 text-[12.5px] text-[#334155]">
+                {alteracoes.map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.secao}</strong> · {a.rotulo}
+                    {a.antes || a.depois ? (
+                      <span className="block text-[#64748B]">
+                        Antes: {a.antes || "—"}
+                        <br />
+                        Depois: {a.depois || "—"}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {arquivo ? (
-            <div className="overflow-x-auto rounded-xl bg-[#E2E8F0] p-3">{arquivo}</div>
+            <div
+              className="overflow-x-auto rounded-xl bg-[#E2E8F0] p-3"
+              onContextMenu={(evento) => evento.preventDefault()}
+            >
+              {arquivo}
+            </div>
           ) : null}
 
           {carregando && acoes.length === 0 ? (
@@ -671,16 +759,6 @@ export function AtaLeituraDialog({
               Voltar para rascunho
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            className="gap-1.5"
-            onClick={() => window.print()}
-            disabled={!ata}
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Imprimir / PDF
-          </Button>
           <Button type="button" onClick={onFechar}>
             Fechar
           </Button>

@@ -117,6 +117,7 @@ export function documentoDoJson(valor: unknown): DocumentoAta {
     area: textoDe(item["area"]),
     pauta: textoDe(item["pauta"]),
     descricao: textoDe(item["descricao"]),
+    ...(item["gestaoPessoas"] === true ? { gestaoPessoas: true } : {}),
   }));
   const plano: PlanoDocumento[] = listaDe(o["plano"]).map((item) => ({
     numero: textoDe(item["numero"]),

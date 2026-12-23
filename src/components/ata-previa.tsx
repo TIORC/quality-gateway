@@ -33,6 +33,14 @@ export interface AtaPreviaProps {
     plano?: ReadonlySet<number>;
     participantes?: ReadonlySet<number>;
   };
+  /** Quem vê o conteúdo de Gestão de Pessoas (RH e Gestor da Qualidade). Os demais veem só o aviso. */
+  verGestaoPessoas: boolean;
+  /** Linhas alteradas desde a última versão assinada, destacadas em amarelo. */
+  alterados?: {
+    pauta?: ReadonlySet<number>;
+    plano?: ReadonlySet<number>;
+    participantes?: ReadonlySet<number>;
+  };
 }
 
 const FONTE = 'Calibri, Carlito, "Segoe UI", Arial, sans-serif';
@@ -56,6 +64,7 @@ const cabecalho: CSSProperties = {
 };
 
 const ERRO_FUNDO = "#FEE2E2";
+const ALTERADO_FUNDO = "#FEF08A";
 
 const numero: CSSProperties = { ...celula, textAlign: "center", whiteSpace: "nowrap" };
 
@@ -111,6 +120,8 @@ export function AtaPrevia({
   texto,
   elaboradoPor,
   destaques,
+  verGestaoPessoas,
+  alterados,
 }: AtaPreviaProps) {
   // A prévia mostra exatamente as linhas do formulário: o que for removido some do documento.
   const pautaLinhas = pauta;
@@ -121,6 +132,8 @@ export function AtaPrevia({
   const mostrarSituacao = participanteLinhas.some((l) => (l.situacao ?? "").trim() !== "");
   const fundoErro = (conjunto: ReadonlySet<number> | undefined, i: number): CSSProperties =>
     conjunto?.has(i) ? { background: ERRO_FUNDO } : {};
+  const fundoAlterado = (conjunto: ReadonlySet<number> | undefined, i: number): CSSProperties =>
+    conjunto?.has(i) ? { background: ALTERADO_FUNDO } : {};
 
   return (
     <article
@@ -206,14 +219,31 @@ export function AtaPrevia({
             <td style={cabecalho}>PAUTA</td>
             <td style={cabecalho}>DESCRIÇÃO</td>
           </tr>
-          {pautaLinhas.map((linha, i) => (
-            <tr key={i} style={fundoErro(destaques?.pauta, i)}>
-              <td style={{ ...numero, height: 28 }}>{linha.numero?.trim() || i + 1}</td>
-              <td style={celula}>{linha.area}</td>
-              <td style={celula}>{linha.pauta}</td>
-              <td style={{ ...celula, whiteSpace: "pre-wrap" }}>{linha.descricao}</td>
-            </tr>
-          ))}
+          {pautaLinhas.map((linha, i) => {
+            const restrito = linha.gestaoPessoas === true && !verGestaoPessoas;
+            return (
+              <tr
+                key={i}
+                style={{
+                  ...fundoErro(destaques?.pauta, i),
+                  ...fundoAlterado(alterados?.pauta, i),
+                }}
+              >
+                <td style={{ ...numero, height: 28 }}>{linha.numero?.trim() || i + 1}</td>
+                {restrito ? (
+                  <td colSpan={3} style={{ ...celula, fontWeight: 700 }}>
+                    Gestão de Pessoas
+                  </td>
+                ) : (
+                  <>
+                    <td style={celula}>{linha.area}</td>
+                    <td style={celula}>{linha.pauta}</td>
+                    <td style={{ ...celula, whiteSpace: "pre-wrap" }}>{linha.descricao}</td>
+                  </>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </Tabela>
 
@@ -232,7 +262,7 @@ export function AtaPrevia({
             {mostrarStatus ? <td style={cabecalho}>STATUS</td> : null}
           </tr>
           {planoLinhas.map((linha, i) => (
-            <tr key={i} style={fundoErro(destaques?.plano, i)}>
+            <tr key={i} style={{ ...fundoErro(destaques?.plano, i), ...fundoAlterado(alterados?.plano, i) }}>
               <td style={{ ...numero, height: 30 }}>{linha.numero}</td>
               <td style={celula}>{linha.oQue}</td>
               <td style={{ ...celula, whiteSpace: "pre-wrap" }}>{linha.como}</td>
@@ -256,7 +286,13 @@ export function AtaPrevia({
             <td style={cabecalho}>ASSINATURA</td>
           </tr>
           {participanteLinhas.map((linha, i) => (
-            <tr key={i} style={fundoErro(destaques?.participantes, i)}>
+            <tr
+              key={i}
+              style={{
+                ...fundoErro(destaques?.participantes, i),
+                ...fundoAlterado(alterados?.participantes, i),
+              }}
+            >
               <td style={{ ...celula, height: 26 }}>{linha.nome}</td>
               <td style={celula}>{linha.cargo}</td>
               {mostrarSituacao ? <td style={celula}>{linha.situacao ?? ""}</td> : null}
