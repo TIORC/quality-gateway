@@ -77,7 +77,8 @@ function Tabela({ larguras, children }: { larguras: number[]; children: ReactNod
       style={{
         width: "100%",
         borderCollapse: "collapse",
-        tableLayout: "fixed",
+        // Layout automático: no "fixed", a faixa de título (colSpan) faz as colunas ficarem iguais.
+        tableLayout: "auto",
         fontFamily: FONTE,
         fontSize: 12.5,
         color: "#000",
@@ -85,7 +86,7 @@ function Tabela({ larguras, children }: { larguras: number[]; children: ReactNod
     >
       <colgroup>
         {larguras.map((w, i) => (
-          <col key={i} style={{ width: `max(${((w / soma) * 100).toFixed(2)}%, 44px)` }} />
+          <col key={i} style={{ width: `${((w / soma) * 100).toFixed(2)}%` }} />
         ))}
       </colgroup>
       {children}
