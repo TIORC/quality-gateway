@@ -203,7 +203,7 @@ export function AtaPrevia({
       <div style={{ height: 12 }} />
 
       {/* Pauta */}
-      <Tabela larguras={[6, 14, 20, 60]}>
+      <Tabela larguras={[4, 10, 14, 72]}>
         <tbody>
           <Faixa colSpan={4}>PAUTA DA REUNIÃO</Faixa>
           <tr>
