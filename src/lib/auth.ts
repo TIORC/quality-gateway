@@ -177,6 +177,8 @@ export async function atualizarSessao(): Promise<UserSession | null> {
       nivelAcesso: colaborador.nivel_acesso || atual.nivelAcesso,
       role: colaborador.nivel_acesso ? roleDoNivel(colaborador.nivel_acesso) : atual.role,
       setoresLiderados: colaborador.setores_liderados ?? [],
+      // Grupos de acesso valem sem re-login: a pessoa pode ter entrado no grupo depois do último login.
+      grupos: colaborador.grupos ?? atual.grupos,
       permAdicionarDocumentos: colaborador.perm_adicionar_documentos,
       permModificarDocumentos: colaborador.perm_modificar_documentos,
       permExcluirDocumentos: colaborador.perm_excluir_documentos,
