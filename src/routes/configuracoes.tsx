@@ -47,6 +47,7 @@ import {
   ehLiderancaDaQualidade,
   podeEditarConfiguracoes,
   podeGerenciarAcessoUnidades,
+  podeGerenciarCadastros,
   podeGerenciarGrupos,
 } from "@/lib/permissoes";
 import type { GrupoAcesso } from "@/lib/projetos-crud";
@@ -293,6 +294,7 @@ function Configuracoes() {
     carregando: gerenciador.carregando,
     criarSetor: gerenciador.criarSetor,
     renomearSetor: gerenciador.renomearSetor,
+    alterarVerTodosPops: gerenciador.alterarVerTodosPops,
     removerSetor: pedirConfirmacaoDeRemocao,
     onNovoSetor: () => setNovoSetorAberto(true),
     onEditarSetor: (setor) => setSetorEmEdicao(setor),
@@ -453,6 +455,8 @@ interface SetorConfig {
   id: string;
   nome: string;
   cargos: CargoConfig[];
+  /** Permissão do setor inteiro: vê todos os POPs, inclusive os não publicados. */
+  verTodosPops?: boolean;
 }
 
 interface GerenciadorSetores {
@@ -461,6 +465,7 @@ interface GerenciadorSetores {
   criarSetor: (nome: string) => void;
   renomearSetor: (setorId: string, nome: string) => void;
   removerSetor: (setorId: string) => void;
+  alterarVerTodosPops: (setorId: string, valor: boolean) => void;
 }
 
 interface SetoresTabProps extends GerenciadorSetores {
@@ -489,8 +494,13 @@ function useGerenciadorSetores(): GerenciadorSetores & {
     }
     org
       .carregarSetoresECargos()
-      .then((lista) => {
-        if (ativo) setSetores(lista);
+      .then(async (lista) => {
+        const permissoes = await org.lerPermissoesSetores();
+        if (ativo) {
+          setSetores(
+            lista.map((setor) => ({ ...setor, verTodosPops: permissoes[setor.id]?.verTodosPops ?? false })),
+          );
+        }
       })
       .catch(() => {
         if (ativo) toast.error("Não foi possível carregar os setores.");
@@ -541,6 +551,21 @@ function useGerenciadorSetores(): GerenciadorSetores & {
       .catch(() => toast.error("Não foi possível remover o setor."));
   }
 
+  function alterarVerTodosPops(setorId: string, valor: boolean) {
+    org
+      .salvarVerTodosPopsDoSetor(setorId, valor)
+      .then(() =>
+        setSetores((atual) =>
+          atual.map((setor) => (setor.id === setorId ? { ...setor, verTodosPops: valor } : setor)),
+        ),
+      )
+      .catch((erro: unknown) =>
+        toast.error(
+          erro instanceof Error ? erro.message : "Não foi possível salvar a permissão do setor.",
+        ),
+      );
+  }
+
   return {
     setores,
     carregando,
@@ -548,6 +573,7 @@ function useGerenciadorSetores(): GerenciadorSetores & {
     criarSetorRetornando,
     renomearSetor,
     removerSetor,
+    alterarVerTodosPops,
     adicionarSetores,
   };
 }
@@ -561,6 +587,7 @@ function SetoresTab({
   onNovoSetor,
   onEditarSetor,
   removerSetor,
+  alterarVerTodosPops,
   onNovaUnidade,
   onEditarUnidade,
   onRemoverUnidade,
@@ -573,6 +600,7 @@ function SetoresTab({
 }) {
   const [busca, setBusca] = useState("");
 
+  const podeEditarSetores = podeGerenciarCadastros(getSession());
   const termo = busca.trim().toLowerCase();
   const filtrados = setores.filter(
     (setor) => termo === "" || setor.nome.toLowerCase().includes(termo),
@@ -700,6 +728,14 @@ function SetoresTab({
                       }{" "}
                       colaborador(es)
                     </p>
+                    <label className="mt-2 flex items-center gap-2 text-[12px] text-[#334155]">
+                      <Checkbox
+                        checked={setor.verTodosPops === true}
+                        disabled={!podeEditarSetores}
+                        onCheckedChange={(marcado) => alterarVerTodosPops(setor.id, marcado === true)}
+                      />
+                      Vê todos os POPs, inclusive os não publicados
+                    </label>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button

@@ -115,7 +115,7 @@ function novoId(prefixo: string): string {
   return `${prefixo}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function setorDoRow(row: SetorRow): { id: string; nome: string } {
+function setorDoRow(row: Pick<SetorRow, "id" | "nome">): { id: string; nome: string } {
   return { id: row.id, nome: row.nome };
 }
 
@@ -567,6 +567,36 @@ export async function renomearSetor(setorId: string, nome: string): Promise<void
 export async function removerSetor(setorId: string): Promise<void> {
   const client = exigirCloud();
   const { error } = await client.from("setores").delete().eq("id", setorId);
+  if (error) throw traduzErro(error);
+}
+
+/**
+ * Permissões concedidas ao setor inteiro (`setores.permissoes`), indexadas pelo id.
+ * Se a coluna ainda não existir no banco, devolve vazio: a tela segue funcionando.
+ */
+export async function lerPermissoesSetores(): Promise<Record<string, { verTodosPops: boolean }>> {
+  const client = exigirCloud();
+  try {
+    const { data, error } = await client.from("setores").select("id,permissoes");
+    if (error) throw error;
+    const mapa: Record<string, { verTodosPops: boolean }> = {};
+    for (const linha of data ?? []) {
+      const perm = (linha.permissoes ?? {}) as Record<string, unknown>;
+      mapa[linha.id] = { verTodosPops: perm.ver_todos_pops === true };
+    }
+    return mapa;
+  } catch {
+    return {};
+  }
+}
+
+/** Liga ou desliga "Visualizar todos os POPs" para todo o setor. */
+export async function salvarVerTodosPopsDoSetor(setorId: string, verTodosPops: boolean): Promise<void> {
+  const client = exigirCloud();
+  const { error } = await client
+    .from("setores")
+    .update({ permissoes: { ver_todos_pops: verTodosPops } })
+    .eq("id", setorId);
   if (error) throw traduzErro(error);
 }
 

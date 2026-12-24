@@ -2973,6 +2973,7 @@ export type Database = {
           id: string
           nome: string
           ordem: number
+          permissoes: Json
           updated_at: string
         }
         ComputedFields: never
@@ -2981,6 +2982,7 @@ export type Database = {
           id: string
           nome: string
           ordem?: number
+          permissoes?: Json
           updated_at?: string
         }
         Update: {
@@ -2988,6 +2990,7 @@ export type Database = {
           id?: string
           nome?: string
           ordem?: number
+          permissoes?: Json
           updated_at?: string
         }
         Relationships: []

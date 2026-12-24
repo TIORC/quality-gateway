@@ -1,4 +1,4 @@
-import { NIVEL_DESENVOLVEDOR_SISTEMA, roleDoNivel } from "@/lib/niveis-acesso";
+import { NIVEL_DESENVOLVEDOR_SISTEMA, normalizarSetor, roleDoNivel } from "@/lib/niveis-acesso";
 import { acessoDosGrupos, nomesDosGrupos } from "@/lib/grupos-permissoes";
 /**
  * Autenticação do painel administrativo.
@@ -285,13 +285,37 @@ async function lerAcessoDaUnidade(
   }
 }
 
+/** Indica se o setor da pessoa tem "Visualizar todos os POPs" (permissão do próprio setor). */
+async function lerVerTodosPopsDoSetor(
+  client: SupabaseClient<Database>,
+  nomeSetor: string,
+): Promise<boolean> {
+  const alvo = normalizarSetor(nomeSetor);
+  if (!alvo) return false;
+  try {
+    const { data, error } = await client.from("setores").select("nome,permissoes");
+    if (error) throw error;
+    const linha = (data ?? []).find((setor) => normalizarSetor(setor.nome) === alvo);
+    const perm = (linha?.permissoes ?? {}) as Record<string, unknown>;
+    return perm.ver_todos_pops === true;
+  } catch {
+    return false;
+  }
+}
+
 async function aplicarGruposNaSessao(
   client: SupabaseClient<Database>,
   sessao: UserSession,
 ): Promise<UserSession> {
   const permissaoConfiguracoes = await lerPermissaoConfiguracoes(client, sessao.colaboradorId);
   const acessoUnidade = await lerAcessoDaUnidade(client, sessao.unidade);
-  const comConfiguracoes = { ...sessao, permissaoConfiguracoes, acessoUnidade };
+  const verTodosPopsDoSetor = await lerVerTodosPopsDoSetor(client, sessao.setor);
+  const comConfiguracoes = {
+    ...sessao,
+    permissaoConfiguracoes,
+    acessoUnidade,
+    permVerTodosPops: sessao.permVerTodosPops || verTodosPopsDoSetor,
+  };
   const nomes = nomesDosGrupos(sessao.grupos).map((nome) => nome.toLowerCase());
   if (nomes.length === 0) return { ...comConfiguracoes, rotasDeGrupos: [] };
   try {
@@ -308,7 +332,7 @@ async function aplicarGruposNaSessao(
       permExcluirDocumentos: sessao.permExcluirDocumentos || acesso.permissoes.perm_excluir_documentos,
       permExcluirPlanos: sessao.permExcluirPlanos || acesso.permissoes.perm_excluir_planos,
       permAprovarDocumentos: sessao.permAprovarDocumentos || acesso.permissoes.perm_aprovar_documentos,
-      permVerTodosPops: sessao.permVerTodosPops || acesso.permissoes.perm_ver_todos_pops,
+      permVerTodosPops: comConfiguracoes.permVerTodosPops || acesso.permissoes.perm_ver_todos_pops,
       permissaoConfiguracoes: comConfiguracoes.permissaoConfiguracoes || acesso.permissoes.adm_configuracoes,
       rotasDeGrupos: acesso.rotas,
     };
