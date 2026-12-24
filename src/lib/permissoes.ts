@@ -114,7 +114,8 @@ export function rotasPermitidas(session: UserSession | null): Set<AppRoutePath> 
   const rotasDaUnidade = session.acessoUnidade?.rotas ?? [];
   if (rotasDaUnidade.length > 0 && !ehUsuarioDaQualidade(session) && !ehAdministrador(session)) {
     for (const rota of [...permitidas]) {
-      if (!rotasDaUnidade.includes(rota)) permitidas.delete(rota);
+      // Meu Perfil é pessoal e não aparece no editor de telas da unidade: nunca é bloqueado por ela.
+      if (rota !== "/meu-perfil" && !rotasDaUnidade.includes(rota)) permitidas.delete(rota);
     }
   }
   return permitidas;
