@@ -34,6 +34,11 @@ export const PERMISSOES_DE_GRUPO = [
     descricao: "Aprovar POPs e políticas nas etapas de aprovação.",
   },
   {
+    chave: "perm_ver_todos_pops",
+    rotulo: "Visualizar todos os POPs",
+    descricao: "Vê os POPs de todos os setores, inclusive os que não foram publicados.",
+  },
+  {
     chave: "perm_excluir_planos",
     rotulo: "Excluir planos de ação",
     descricao: "Remover planos de ação.",

@@ -1649,6 +1649,7 @@ export async function carregarPopsAcessiveis(session: UserSession | null): Promi
     const setorQualidade = ehSetorQualidade(session);
     const vePendentes =
       setorQualidade ||
+      session.permVerTodosPops ||
       session.nivelAcesso === "Líder de setor" ||
       podeAprovarLiderQualidade(session) ||
       ehLiderancaDaQualidade(session);
@@ -1664,7 +1665,7 @@ export async function carregarPopsAcessiveis(session: UserSession | null): Promi
 
     // Colaboradores, líderes e desenvolvedores veem apenas o próprio setor (e gerais);
     // o setor da Qualidade vê todos os setores.
-    if (!setorQualidade && NIVEIS_FILTRAM_POR_SETOR.has(session.nivelAcesso)) {
+    if (!setorQualidade && !session.permVerTodosPops && NIVEIS_FILTRAM_POR_SETOR.has(session.nivelAcesso)) {
       // Líder de setor enxerga os POPs de todos os setores que lidera.
       const setoresDoUsuario =
         session.nivelAcesso === NIVEL_LIDER_SETOR
@@ -1681,7 +1682,7 @@ export async function carregarPopsAcessiveis(session: UserSession | null): Promi
 
     // "Quem pode visualizar" (ACESSO): quando o POP define setores/unidades
     // autorizados, só eles enxergam o documento. Sem definição, nada muda.
-    if (!temAcessoTotalPops(session)) {
+    if (!temAcessoTotalPops(session) && !session.permVerTodosPops) {
       const meuSetor = normalizarSetor(session.setor);
       const minhaUnidade = normalizarSetor(session.unidade);
       pops = pops.filter((pop) => {

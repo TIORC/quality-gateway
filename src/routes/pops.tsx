@@ -2711,6 +2711,7 @@ function Pops() {
   const gradeRestrita = Boolean(
     !temAcessoTotalPops(sessao) &&
       !ehSetorQualidade(sessao) &&
+      !sessao?.permVerTodosPops &&
       NIVEIS_FILTRAM_POR_SETOR.has(sessao?.nivelAcesso ?? ""),
   );
 

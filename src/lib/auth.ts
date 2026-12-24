@@ -63,6 +63,8 @@ export interface UserSession {
   permExcluirPlanos: boolean;
   /** Aprova POPs e políticas nas etapas de aprovação (concedida por grupo de acesso). */
   permAprovarDocumentos: boolean;
+  /** Vê os POPs de todos os setores, inclusive os não publicados (concedida por grupo de acesso). */
+  permVerTodosPops: boolean;
   /** Caminhos do menu liberados pelos grupos de acesso da pessoa. */
   rotasDeGrupos: string[];
   /** Telas que a unidade da pessoa libera (null = sem restrição de unidade). */
@@ -116,6 +118,7 @@ function readSession(): UserSession | null {
       permExcluirDocumentos: parsed.permExcluirDocumentos ?? false,
       permExcluirPlanos: parsed.permExcluirPlanos ?? false,
       permAprovarDocumentos: parsed.permAprovarDocumentos ?? false,
+      permVerTodosPops: parsed.permVerTodosPops ?? false,
       rotasDeGrupos: Array.isArray(parsed.rotasDeGrupos) ? parsed.rotasDeGrupos : [],
       acessoUnidade: Array.isArray(parsed.acessoUnidade?.rotas) ? parsed.acessoUnidade : null,
       permissaoConfiguracoes: parsed.permissaoConfiguracoes ?? false,
@@ -229,6 +232,7 @@ function buildSession(
     permExcluirDocumentos: false,
     permExcluirPlanos: false,
     permAprovarDocumentos: false,
+    permVerTodosPops: false,
     rotasDeGrupos: [],
     permissaoConfiguracoes: false,
     loginAt: new Date().toISOString(),
@@ -302,6 +306,7 @@ async function aplicarGruposNaSessao(
       permExcluirDocumentos: sessao.permExcluirDocumentos || acesso.permissoes.perm_excluir_documentos,
       permExcluirPlanos: sessao.permExcluirPlanos || acesso.permissoes.perm_excluir_planos,
       permAprovarDocumentos: sessao.permAprovarDocumentos || acesso.permissoes.perm_aprovar_documentos,
+      permVerTodosPops: sessao.permVerTodosPops || acesso.permissoes.perm_ver_todos_pops,
       permissaoConfiguracoes: comConfiguracoes.permissaoConfiguracoes || acesso.permissoes.adm_configuracoes,
       rotasDeGrupos: acesso.rotas,
     };
